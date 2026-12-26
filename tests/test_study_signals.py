@@ -110,12 +110,15 @@ def test_refresh_publishes_new_day_once_and_does_not_replace_on_error(tmp_path, 
     day = date(2026, 12, 23)
     monkeypatch.setattr(daily_timing, 'quote_count', lambda day, symbols: 1)
     monkeypatch.setattr(daily_timing, 'latest_completed_session', lambda *args: day)
+    monkeypatch.setattr(daily_timing, 'market_sessions', lambda market, start, now: [start, day])
+    monkeypatch.setattr(daily_timing, '_quote_window', lambda *args, **kwargs: ('revision', []))
 
     def generate(study, version, target):
         calls.append((study, version, target))
         if target != day:
             raise ValueError('ETF 缺线')
         return dict(before, publication_id='after', as_of_date=str(target), quote_count=1,
+                    quote_anchors={'AAA': before['training_end']}, quote_fingerprint='revision',
                     history={'AAA': dict(candles=[[str(target), 1, 2, 1, 1]], points=[
                         dict(session=str(day), kind='trigger', side='buy', target_weight=1)])})
 

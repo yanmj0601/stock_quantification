@@ -3,6 +3,7 @@ import json
 from datetime import date
 from pathlib import Path
 
+from evoquant.lab.control import lock
 from evoquant.research.inputs import fingerprint, save
 from evoquant.research.registry import Config, market_for, prepare_inputs, replay_strategy, version
 from evoquant.services.timing_experiment import tradable
@@ -49,5 +50,7 @@ def promote_preview(preview: Path, destination: Path, *, preview_id: str, versio
     if set(history) != symbols or any(not row.get('candles') for row in history.values()):
         raise ValueError('预览的行情历史没有覆盖冻结股票池')
     data['publication_id'] = identity
-    save(destination, data, replace=True)
+    # 与锁定版选用及日更互斥，不能让在途的旧版本回放覆盖人工切换。
+    with lock(destination.with_suffix('.lock'), block=False):
+        save(destination, data, replace=True)
     return data

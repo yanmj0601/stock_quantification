@@ -36,7 +36,8 @@ def locked_model(state: dict, version: str) -> Proposal:
     return proposal
 
 
-def extend(panel: Panel, dates: list[str], quotes: Iterable[tuple], etfs: dict) -> Panel:
+def extend(panel: Panel, dates: list[str], quotes: Iterable[tuple], etfs: dict, *,
+           require_current: bool = True) -> Panel:
     """以冻结收盘日为锚，增量复权价换算到原价格基准，缺线不填充。"""
     if not dates or dates[0] != panel.close.index[-1] or dates != sorted(set(dates)):
         raise ValueError('增量交易日与冻结窗口不衔接')
@@ -59,7 +60,7 @@ def extend(panel: Panel, dates: list[str], quotes: Iterable[tuple], etfs: dict) 
         elif symbol in scales:
             factor = scales[symbol]
             extra[:, index[day] - 1, j] = (o * factor, h * factor, low * factor, c * factor, volume)
-    if not np.isfinite(extra[3, -1]).any():
+    if require_current and not np.isfinite(extra[3, -1]).any():
         raise ValueError('最新交易日没有可衔接的个股行情')
     frames = [pd.concat([f, pd.DataFrame(a, columns=columns, index=dates[1:])])
               for f, a in zip((panel.open, panel.high, panel.low, panel.close, panel.volume), extra)]
@@ -118,7 +119,8 @@ def _verify_training(folder: Path, report: dict, panel: Panel, replay: Replay, e
 
 
 def build(log: Journal, root: Path, study: str, version: str, dates: list[str],
-          quotes: list[tuple], etfs: dict, validation: list[str]) -> dict:
+          quotes: list[tuple], etfs: dict, validation: list[str], *,
+          quote_anchors: dict[str, str], quote_fingerprint: str) -> dict:
     state = log.raw(study)
     model = locked_model(state, version)
     report = read_round(log, study, version)
@@ -130,7 +132,8 @@ def build(log: Journal, root: Path, study: str, version: str, dates: list[str],
     history = {}
     # 验证股只在模型已经锁定后独立推演，不能参与训练、准入或特征计算。
     def run(group: Panel, *, verify: bool) -> None:
-        panel = extend(group, dates, quotes, etfs)
+        # 当日覆盖在合并后检查。单组缺线时保留历史，不能继续显示此前失效的信号。
+        panel = extend(group, dates, quotes, etfs, require_current=False)
         replay = simulate(panel, calculate(panel, model.formula), FEE,
                           reason=model.hypothesis, stop=state['hard_stop'])
         if verify:
@@ -147,10 +150,13 @@ def build(log: Journal, root: Path, study: str, version: str, dates: list[str],
         run(Panel(*held_out, train.spy, train.qqq, train.vix), verify=False)
     if snapshot(root) != state['snapshot'] or any(not row['candles'] for row in history.values()):
         raise ValueError('输入发生改变或历史行情不完整')
+    current = sum(row['candles'][-1][0] == dates[-1] for row in history.values())
+    if not current:
+        raise ValueError('最新交易日没有可衔接的个股行情')
     number = state['attempts'].index(version) + 1
     result = dict(market='US', robot_default=True, mode='locked_simulation', study_id=study,
                   name=f"{state['title']} · 第 {number} 轮", version=version, as_of_date=dates[-1],
                   training_end=dates[0], snapshot=state['snapshot'], engine=state['protocol'], history=history,
-                  quote_count=sum(row[1] == dates[-1] and row[6] > 0 for row in quotes))
+                  quote_count=current, quote_anchors=quote_anchors, quote_fingerprint=quote_fingerprint)
     result['publication_id'] = fingerprint(result)
     return result

@@ -50,7 +50,8 @@ def publication_signal(snapshot: dict | None, symbol: str, day: str) -> str | No
 def daily_summary(snapshot: dict | None, expected_day: str) -> tuple[dict, dict[str, str | None]]:
     """先确认市场和收盘日。保留可回放的代码，过期时不沿用信号。"""
     published = snapshot if snapshot and snapshot.get('market') == 'US' and snapshot.get('publication_id') else {}
-    current = bool(expected_day and published.get('as_of_date') == expected_day)
+    current = bool(expected_day and published.get('as_of_date') == expected_day
+                   and not published.get('signals_unavailable'))
     meta = dict(market='US', as_of_date=published.get('as_of_date'), expected_date=expected_day,
                 stale=not current, name=published.get('name'), publication_id=published.get('publication_id'))
     if published.get('mode') == 'locked_simulation':

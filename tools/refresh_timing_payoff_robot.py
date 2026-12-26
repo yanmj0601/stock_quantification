@@ -75,7 +75,7 @@ def main() -> None:
                 preview, publication, preview_id=args.preview_id, version=version(rules),
                 session=session.isoformat(),
                 symbols={symbol for group in manifest['symbol_split'].values() for symbol in group})
-        except ValueError as exc:
+        except (ValueError, RuntimeError) as exc:
             parser.error(str(exc))
         log_coverage(publication, result)
         return
