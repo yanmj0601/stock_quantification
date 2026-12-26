@@ -13,14 +13,16 @@ from evoquant.research.quotes import checked_prices
 from .artifacts import read_round
 from .control import Journal, Proposal
 from .data import Panel, load, snapshot
+from .evaluation_v2.batch import verified_report
+from .evaluation_v2.study import protocol_for
 from .formula import calculate
-from .runner import FEE, protocol
+from .runner import FEE
 from .timing import Replay, simulate
 
 
 def locked_model(state: dict, version: str) -> Proposal:
     if (not version or state['status'] != 'locked' or state['selected'] != version
-            or state['track'] != 'timing' or state['slot'] != 'model' or state['protocol'] != protocol()):
+            or state['track'] != 'timing' or state['slot'] != 'model' or state['protocol'] != protocol_for(state)):
         raise ValueError('必须指定已锁定且执行协议一致的单股模型')
     row = next((r for r in state['rounds'] if r['version'] == version), None)
     if not row or not row['qualified'] or row['strategy']['version'] != version:
@@ -30,17 +32,22 @@ def locked_model(state: dict, version: str) -> Proposal:
     if fingerprint([state['snapshot'], state['protocol'], state['track'], state['slot'],
                     state['hard_stop'], code])[:20] != version:
         raise ValueError('策略公式、仓位参数或训练快照已改变')
-    # 当前日更只有 ETF 和个股的增量行情，禁止对需要新 VIX 的模型沿用旧值。
-    if any(isinstance(node, ast.Name) and node.id == 'vix' for node in ast.walk(ast.parse(proposal.formula))):
-        raise ValueError('该模型需要额外的 VIX 增量行情')
     return proposal
 
 
+def requires_vix(model: Proposal) -> bool:
+    """公式实际引用 VIX 时才要求增量收盘资料。"""
+    return any(isinstance(node, ast.Name) and node.id == 'vix' for node in ast.walk(ast.parse(model.formula)))
+
+
 def extend(panel: Panel, dates: list[str], quotes: Iterable[tuple], etfs: dict, *,
-           require_current: bool = True) -> Panel:
+           require_current: bool = True, vix: dict[str, float] | None = None) -> Panel:
     """以冻结收盘日为锚，增量复权价换算到原价格基准，缺线不填充。"""
     if not dates or dates[0] != panel.close.index[-1] or dates != sorted(set(dates)):
         raise ValueError('增量交易日与冻结窗口不衔接')
+    if vix is not None and (set(vix) != set(dates[:-1]) or
+                            not all(np.isfinite(x) and x > 0 for x in vix.values())):
+        raise ValueError('VIX 必须逐日覆盖前一交易日，且不得包含当前日或未来值')
     if len(dates) == 1:
         return panel
     # 冻结末日可能缺线，按每只股票的末次有效共同收盘衔接，不回填冻结期空洞。
@@ -70,7 +77,11 @@ def extend(panel: Panel, dates: list[str], quotes: Iterable[tuple], etfs: dict, 
         if not (np.isfinite(current) & (current > 0)).all():
             raise ValueError(f'{symbol} 缺少复权收盘数据')
         refs.append(pd.concat([prior, current.iloc[1:] * (prior.iloc[-1] / current.iloc[0])]))
-    return Panel(*frames, *refs, panel.vix.reindex(frames[0].index))
+    lagged = panel.vix.reindex(frames[0].index)
+    if vix is not None:
+        # 新增交易日读取前一股票交易日的收盘。冻结段已滞后，不能再次平移。
+        lagged.loc[dates[1:]] = [vix[day] for day in dates[:-1]]
+    return Panel(*frames, *refs, lagged)
 
 
 def history_for(panel: Panel, replay: Replay) -> dict:
@@ -102,11 +113,62 @@ def history_for(panel: Panel, replay: Replay) -> dict:
     return history
 
 
+def _stocks(folder: Path) -> Path:
+    path = folder / 'stocks.zip'
+    if not path.is_file() or digest(path) != json.loads((folder / 'hashes.json').read_bytes())[path.name]:
+        raise ValueError('训练成交文件校验失败')
+    return path
+
+
+def _locked_archive(log: Journal, root: Path, state: dict, study: str, version: str) -> tuple[dict, str]:
+    """只认本轮原始准入和锁定时保留的逐股文件，离线重评不参与选用。"""
+    if state['id'] != study or not (log.folder(study) / version / 'stocks.zip').is_file():
+        raise ValueError('缺少锁定版原始训练成交文件')
+    row = next(r for r in state['rounds'] if r['version'] == version)
+    if state.get('evaluation') != 'v2':
+        report = read_round(log, study, version)
+        if (state['snapshot'] != snapshot(root) or report['snapshot'] != state['snapshot']
+                or report['version'] != version or report['engine'] != state['protocol']):
+            raise ValueError('锁定报告或冻结输入与指定版本不符')
+        return report, row['artifact']
+    report = verified_report(log, state, row, snapshot(root))
+    profile = report.get('evaluation_v2') or {}
+    if (report.get('research_only') or profile.get('qualified') is not True
+            or row['rank'] != [profile['total'], profile['dimensions']['风险控制']]
+            or row['changes'] != row['strategy']['formula']):
+        raise ValueError('V2 锁定记录与训练准入或排名不一致')
+    return report, row['artifact']
+
+
+def locked_report(log: Journal, root: Path, study: str, version: str) -> tuple[Proposal, dict]:
+    """离线核对模拟资格和原始文件，不连接行情库、不生成预览或重建逐股归档。"""
+    state = log.raw(study)
+    model = locked_model(state, version)
+    report, _ = _locked_archive(log, root, state, study, version)
+    if report['curve'][-1]['session'] != state['training_end']:
+        raise ValueError('训练窗口已改变')
+    _stocks(log.folder(study) / version)
+    return model, report
+
+
+def verify_preview(log: Journal, root: Path, study: str, version: str, data: dict) -> None:
+    """预览和人工选用可能跨进程，选用时重新核对锁定身份与原始归档。"""
+    state = log.raw(study)
+    model = locked_model(state, version)
+    if requires_vix(model) != bool(data.get('vix_fingerprint')):
+        raise ValueError('预览的 VIX 依赖与锁定模型不一致')
+    if data['snapshot'] != state['snapshot'] or data['engine'] != state['protocol']:
+        raise ValueError('快照或协议不匹配')
+    if state.get('evaluation') == 'v2':
+        _, artifact = _locked_archive(log, root, state, study, version)
+        if data.get('artifact') != artifact or data.get('training_end') != state['training_end']:
+            raise ValueError('预览与 V2 锁定归档不一致')
+        _stocks(log.folder(study) / version)
+
+
 def _verify_training(folder: Path, report: dict, panel: Panel, replay: Replay, end: str) -> None:
     """全量比对冻结期逐笔成交和最后目标，防止增量数据改变训练历史。"""
-    path = folder / 'stocks.zip'
-    if digest(path) != json.loads((folder / 'hashes.json').read_bytes())[path.name]:
-        raise ValueError('训练成交文件校验失败')
+    path = _stocks(folder)
     if report['symbols'] != list(panel.close.columns) or report['curve'][-1]['session'] != end:
         raise ValueError('训练股票或窗口已改变')
     with zipfile.ZipFile(path) as stocks:
@@ -118,22 +180,56 @@ def _verify_training(folder: Path, report: dict, panel: Panel, replay: Replay, e
                 raise ValueError(f'{sym} 未复现锁定版本训练记录')
 
 
+def check_locked(log: Journal, root: Path, *, replay: bool = False) -> list[dict]:
+    """离线逐个核对已锁定的单股完整模型，不读取验证股，不写入课题或模拟快照。"""
+    rows = []
+    panel = None
+    for item in log.list():
+        if item['track'] != 'timing' or item['status'] != 'locked':
+            continue
+        name, version = item['id'], item['selected']
+        state = log.raw(name)
+        if state['slot'] != 'model':
+            continue
+        row = dict(study=name, version=version, evaluation=state.get('evaluation') or 'v1',
+                   eligible_for_preview=False)
+        try:
+            model, report = locked_report(log, root, name, version)
+            row['requires_vix'] = requires_vix(model)
+            if replay:
+                if panel is None:
+                    panel = load(root)
+                account = simulate(panel, calculate(panel, model.formula), FEE,
+                                   reason=model.hypothesis, stop=state['hard_stop'])
+                _verify_training(log.folder(name) / version, report, panel, account, state['training_end'])
+                row.update(symbols=len(account.fills), fills=sum(map(len, account.fills)))
+                del account
+            row['eligible_for_preview'] = True
+        except (ValueError, RuntimeError) as exc:
+            row['reason'] = str(exc)
+        except (OSError, KeyError, IndexError, TypeError, zipfile.BadZipFile):
+            row['reason'] = '缺少原始归档或文件格式异常'
+        rows.append(row)
+    return rows
+
+
 def build(log: Journal, root: Path, study: str, version: str, dates: list[str],
           quotes: list[tuple], etfs: dict, validation: list[str], *,
-          quote_anchors: dict[str, str], quote_fingerprint: str) -> dict:
+          quote_anchors: dict[str, str], quote_fingerprint: str,
+          vix: dict[str, float] | None = None) -> dict:
     state = log.raw(study)
     model = locked_model(state, version)
-    report = read_round(log, study, version)
-    if (state['snapshot'] != snapshot(root) or report['snapshot'] != state['snapshot']
-            or report['version'] != version or report['engine'] != state['protocol']
-            or state['training_end'] != dates[0]):
+    if requires_vix(model) != (vix is not None):
+        raise ValueError('VIX 增量输入与锁定模型不匹配')
+    report, artifact = _locked_archive(log, root, state, study, version)
+    if state['training_end'] != dates[0]:
         raise ValueError('锁定报告或冻结输入与指定版本不符')
     train = load(root)
     history = {}
     # 验证股只在模型已经锁定后独立推演，不能参与训练、准入或特征计算。
     def run(group: Panel, *, verify: bool) -> None:
         # 当日覆盖在合并后检查。单组缺线时保留历史，不能继续显示此前失效的信号。
-        panel = extend(group, dates, quotes, etfs, require_current=False)
+        panel = extend(group, dates, quotes, etfs, require_current=False, vix=vix)
         replay = simulate(panel, calculate(panel, model.formula), FEE,
                           reason=model.hypothesis, stop=state['hard_stop'])
         if verify:
@@ -158,5 +254,9 @@ def build(log: Journal, root: Path, study: str, version: str, dates: list[str],
                   name=f"{state['title']} · 第 {number} 轮", version=version, as_of_date=dates[-1],
                   training_end=dates[0], snapshot=state['snapshot'], engine=state['protocol'], history=history,
                   quote_count=current, quote_anchors=quote_anchors, quote_fingerprint=quote_fingerprint)
+    if state.get('evaluation') == 'v2':
+        result['artifact'] = artifact
+    if vix is not None:
+        result['vix_fingerprint'] = fingerprint(vix)
     result['publication_id'] = fingerprint(result)
     return result

@@ -12,7 +12,8 @@ import psycopg2
 from evoquant.domain import Market, utc_now
 from evoquant.lab.control import Journal, lock
 from evoquant.lab.data import DEFAULT_ROOT
-from evoquant.lab.publication import build, locked_model
+from evoquant.lab.publication import build, locked_model, requires_vix, verify_preview
+from evoquant.providers.cboe_vix import load_increment
 from evoquant.providers.yahoo import YahooFinanceProvider
 from evoquant.research.inputs import fingerprint, save
 from evoquant.research.registry import read_manifest
@@ -98,16 +99,19 @@ def _matches_quotes(data: dict, day: date) -> bool:
         return False
     dates = _dates(date.fromisoformat(data['training_end']), day)
     revision, _ = _quote_window(anchors, dates, load=False)
-    return revision == data['quote_fingerprint']
+    return (revision == data['quote_fingerprint']
+            and (not data.get('vix_fingerprint')
+                 or fingerprint(load_increment(DEFAULT_ROOT, dates)) == data['vix_fingerprint']))
 
 
 def generate(study: str, version: str, day: date) -> dict:
     log = Journal()
     state = log.raw(study)
-    locked_model(state, version)
+    model = locked_model(state, version)
     manifest = read_manifest(DEFAULT_ROOT)
     anchor = date.fromisoformat(state['training_end'])
     dates = _dates(anchor, day)
+    vix = load_increment(DEFAULT_ROOT, dates) if requires_vix(model) else None
     split = manifest['symbol_split']
     symbols = split['train'] + split['validation']
     anchors = {sym: manifest['coverage'][sym]['last'] for sym in symbols}
@@ -117,7 +121,7 @@ def generate(study: str, version: str, day: date) -> dict:
         for bar in YahooFinanceProvider().sync_bars(list(etfs), Market.US, anchor, day):
             etfs[bar.symbol][bar.session.isoformat()] = bar.close
     return build(log, DEFAULT_ROOT, study, version, dates, bars, etfs, split['validation'],
-                 quote_anchors=anchors, quote_fingerprint=revision)
+                 quote_anchors=anchors, quote_fingerprint=revision, vix=vix)
 
 
 def _coverage(data: dict) -> int:
@@ -155,13 +159,18 @@ def _install(result: dict, study: str, version: str, day: date, *, expected_id: 
         save(tmp, result)
         if build_publication_index(tmp) != len(result['history']):
             raise ValueError('快照索引不完整')
-        if expected_id is not None:
-            count = quote_count(day, list(result['history']))
-            if (count is None or (count == 0) != withdrawn
-                    or (result.get('quote_fingerprint') and not _matches_quotes(result, day))):
-                LOGGER.warning('行情同步中或输入已变化，放弃本次日更 study=%s version=%s session=%s',
-                               study, version, day)
-                return False
+        # 人工核对预览期间行情也可能被修订。训练末日直接用冻结行情，无须增量覆盖。
+        count = quote_count(day, list(result['history']))
+        incremental = result.get('training_end') != day.isoformat()
+        check_inputs = expected_id is None or result.get('quote_fingerprint')
+        if (count is None or (incremental and (count == 0) != withdrawn)
+                or (check_inputs and not _matches_quotes(result, day))):
+            if expected_id is None:
+                source = '个股或 VIX' if result.get('vix_fingerprint') else '个股'
+                raise ValueError(f'行情同步中或{source}行情已变化，请重新预览')
+            LOGGER.warning('行情同步中或输入已变化，放弃本次日更 study=%s version=%s session=%s',
+                           study, version, day)
+            return False
         if latest_completed_session(Market.US, utc_now()) != day:
             raise ValueError('交易日已切换，需按最新收盘重新计算')
         if expected_id is not None and (read_publication() or {}).get('publication_id') != expected_id:
@@ -181,10 +190,7 @@ def activate(preview: Path, study: str, version: str, identity: str, day: date) 
         if identity != data.pop('publication_id', None) or fingerprint(data) != identity:
             raise ValueError('预览已变化，请重新核对')
         data['publication_id'] = identity
-        state = Journal().raw(study)
-        locked_model(state, version)
-        if data['snapshot'] != state['snapshot'] or data['engine'] != state['protocol']:
-            raise ValueError('快照或协议不匹配')
+        verify_preview(Journal(), DEFAULT_ROOT, study, version, data)
         _install(data, study, version, day)
 
 
@@ -205,7 +211,8 @@ def refresh(day: date) -> bool:
         study, version = previous['study_id'], previous['version']
         same_day = previous['as_of_date'] == day.isoformat()
         if count == 0:
-            if not same_day or previous.get('signals_unavailable') or not previous['history']:
+            if (not same_day or previous.get('training_end') == day.isoformat()
+                    or previous.get('signals_unavailable') or not previous['history']):
                 return False
             result = _withdraw_day(previous)
         else:
@@ -214,6 +221,8 @@ def refresh(day: date) -> bool:
             result = generate(study, version, day)
         if (result['version'] != version or result['study_id'] != study
                 or result.get('snapshot') != previous.get('snapshot') or result.get('engine') != previous.get('engine')
+                or result.get('artifact') != previous.get('artifact')
+                or bool(result.get('vix_fingerprint')) != bool(previous.get('vix_fingerprint'))
                 or set(result['history']) != set(previous['history'])):
-            raise ValueError('日更不能更换训练快照、协议或股票范围')
+            raise ValueError('日更不能更换训练快照、协议、归档或股票范围')
         return _install(result, study, version, day, expected_id=previous['publication_id'])

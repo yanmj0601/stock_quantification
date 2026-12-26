@@ -146,3 +146,252 @@ def test_activate_rejects_wrong_preview_identity(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match='预览'):
         daily_timing.activate(preview, 's', 'v', 'wrong', date(2026, 12, 24))
     assert daily_timing.read_publication() == {'publication_id': 'last'}
+
+
+@pytest.fixture
+def locked_v2(tmp_path, monkeypatch, request):
+    """只用合成行情走 V2 真实的准入、锁定、归档和模拟流程。"""
+    from types import SimpleNamespace
+
+    from evoquant.lab.control import Journal, Proposal
+    from evoquant.lab.data import Panel
+    from evoquant.lab.evaluation_v2 import study
+    from evoquant.services import daily_timing
+
+    monkeypatch.setenv('EVOQUANT_LAB_ROOT', str(tmp_path / 'lab'))
+    monkeypatch.setenv('EVOQUANT_TIMING_PUBLICATION', str(tmp_path / 'published.json'))
+    monkeypatch.setattr(daily_timing, 'DEFAULT_ROOT', tmp_path)
+    log = Journal()
+    days = pd.bdate_range('2010-01-01', periods=421).strftime('%Y-%m-%d')
+    rng = np.random.default_rng(7)
+    move = rng.normal(.001, .015, (420, 9)) + .012*np.sin((np.arange(420)[:, None] + np.arange(9))/4)
+    symbols = list('ABCDEFGHI')
+    close = pd.DataFrame(np.exp(move.cumsum(axis=0)), index=days[:-1], columns=symbols)
+    opening = close.shift().fillna(1.)
+    panel_data = Panel(opening, np.maximum(opening, close), np.minimum(opening, close),
+                       close, close*100, close.A, close.B, close.C)
+    engine = study.V2Engine.__new__(study.V2Engine)
+    engine.root, engine.history, engine.identity = tmp_path, None, 'frozen'
+    engine.panel, engine.baselines, engine._reference = panel_data, {}, (close < opening).astype(float)
+    monkeypatch.setattr(study, 'snapshot', lambda *_: 'frozen')
+    monkeypatch.setattr(publication, 'snapshot', lambda *_: 'frozen')
+    monkeypatch.setattr(publication, 'load', lambda *_: panel_data)
+    engine.register(log, study.V2Ticket(id='s', track='timing', objective='测试', title='测试',
+                                        budget=1, evaluation='v2'))
+    formula = 'where(close>mean(close,5),1,0)' + getattr(request, 'param', '')
+    version = engine.execute(log, 's', Proposal(hypothesis='趋势', formula=formula))
+    assert log.raw('s')['selected'] == version
+
+    anchor, tomorrow = map(date.fromisoformat, days[-2:])
+    manifest = dict(symbol_split={'train': symbols, 'validation': []},
+                    coverage={sym: {'last': str(anchor)} for sym in symbols})
+    monkeypatch.setattr(daily_timing, 'read_manifest', lambda *_: manifest)
+    monkeypatch.setattr(daily_timing, 'market_sessions', lambda *_: [anchor, tomorrow])
+    monkeypatch.setattr(daily_timing, 'latest_completed_session', lambda *_: anchor)
+    monkeypatch.setattr(daily_timing, 'quote_count', lambda *_: len(symbols))
+    rows = [(sym, d, 10., 10., 10., 10., 100., 'fixture') for sym in symbols for d in days[-2:]]
+    monkeypatch.setattr(daily_timing, '_quote_window', lambda *a, **k: ('revision', rows))
+    etf = [SimpleNamespace(symbol=s, session=d, close=10.)
+           for d in (anchor, tomorrow) for s in ('SPY', 'QQQ')]
+    monkeypatch.setattr(daily_timing, 'YahooFinanceProvider',
+                        lambda: SimpleNamespace(sync_bars=lambda *_: etf))
+    return log, version, anchor, tomorrow
+
+
+def test_locked_v2_preview_explicit_activation_and_daily_refresh(locked_v2, tmp_path, monkeypatch):
+    from evoquant.research.inputs import save
+    from evoquant.services import daily_timing
+
+    log, version, anchor, tomorrow = locked_v2
+    state = log.raw('s')
+    preview = tmp_path / 'preview.json'
+    result = daily_timing.generate('s', version, anchor)
+    save(preview, result)
+    assert not daily_timing.publication_path().exists()
+    with pytest.raises(ValueError, match='预览'):
+        daily_timing.activate(preview, 's', version, 'wrong', anchor)
+    daily_timing.activate(preview, 's', version, result['publication_id'], anchor)
+    monkeypatch.setattr(daily_timing, 'latest_completed_session', lambda *_: tomorrow)
+    assert daily_timing.refresh(tomorrow)
+    data = daily_timing.read_publication()
+    assert (data['version'], data['engine'], data['as_of_date']) == (version, state['protocol'], str(tomorrow))
+    assert data['history']['A']['candles'][-1][0] == str(tomorrow)
+    assert data['artifact'] == state['rounds'][0]['artifact']
+    assert log.raw('s') == state
+    monkeypatch.setattr(daily_timing, '_matches_quotes', lambda *_: False)
+    monkeypatch.setattr(daily_timing, 'generate', lambda *_: dict(data, artifact='changed'))
+    with pytest.raises(ValueError, match='归档'):
+        daily_timing.refresh(tomorrow)
+    assert daily_timing.read_publication()['publication_id'] == data['publication_id']
+
+
+@pytest.mark.parametrize('count', [None, 0, 9], ids=['syncing', 'withdrawn', 'corrected'])
+def test_activation_rechecks_quotes_after_building_index(locked_v2, tmp_path, monkeypatch, count):
+    from evoquant.research.inputs import save
+    from evoquant.services import daily_timing
+
+    _, version, _, day = locked_v2
+    monkeypatch.setattr(daily_timing, 'latest_completed_session', lambda *_: day)
+    preview = tmp_path / 'preview.json'
+    result = daily_timing.generate('s', version, day)
+    save(preview, result)
+    save(daily_timing.publication_path(), {'publication_id': 'previous'})
+    index = daily_timing.build_publication_index
+
+    def change_while_indexing(path):
+        size = index(path)
+        monkeypatch.setattr(daily_timing, 'quote_count', lambda *_: count)
+        if count:
+            monkeypatch.setattr(daily_timing, '_quote_window', lambda *a, **k: ('corrected', []))
+        return size
+
+    monkeypatch.setattr(daily_timing, 'build_publication_index', change_while_indexing)
+    with pytest.raises(ValueError, match='重新预览'):
+        daily_timing.activate(preview, 's', version, result['publication_id'], day)
+    assert daily_timing.read_publication() == {'publication_id': 'previous'}
+
+
+def test_frozen_end_activation_and_refresh_do_not_require_incremental_bars(locked_v2, tmp_path, monkeypatch):
+    from evoquant.research.inputs import save
+    from evoquant.services import daily_timing
+
+    _, version, anchor, _ = locked_v2
+    monkeypatch.setattr(daily_timing, 'quote_count', lambda *_: 0)
+    monkeypatch.setattr(daily_timing, '_quote_window', lambda *a, **k: ('empty', []))
+    preview = tmp_path / 'preview.json'
+    result = daily_timing.generate('s', version, anchor)
+    save(preview, result)
+    daily_timing.activate(preview, 's', version, result['publication_id'], anchor)
+    assert not daily_timing.refresh(anchor)
+    assert daily_timing.read_publication()['publication_id'] == result['publication_id']
+
+
+@pytest.mark.parametrize('locked_v2', [' + 0*vix'], indirect=True)
+def test_locked_v2_cannot_publish_without_incremental_vix(locked_v2, monkeypatch):
+    from evoquant.services import daily_timing
+
+    _, version, _, tomorrow = locked_v2
+    monkeypatch.setattr(daily_timing, 'load_increment', lambda *_: {})
+    with pytest.raises(ValueError, match='VIX'):
+        daily_timing.generate('s', version, tomorrow)
+    assert not daily_timing.publication_path().exists()
+
+
+def test_locked_v2_rechecks_limits_rank_and_archive_on_activation(locked_v2, tmp_path):
+    from evoquant.research.inputs import save
+    from evoquant.services import daily_timing
+
+    log, version, anchor, _ = locked_v2
+    state = log.raw('s')
+    for change in (dict(max_drawdown=.25), dict(min_improvement=.003), dict(evaluation=None)):
+        with pytest.raises(ValueError):
+            publication.locked_model(dict(state, **change), version)
+    result = daily_timing.generate('s', version, anchor)
+    preview = tmp_path / 'preview.json'
+    save(preview, result)
+    with log.edit('s') as s:
+        s['rounds'][0]['rank'][0] += 1
+    with pytest.raises(ValueError, match='V2'):
+        daily_timing.activate(preview, 's', version, result['publication_id'], anchor)
+    with log.edit('s') as s:
+        s['rounds'][0]['rank'] = state['rounds'][0]['rank']
+    (log.folder('s') / version / 'stocks.zip').write_bytes(b'changed')
+    with pytest.raises(ValueError, match='成交'):
+        daily_timing.activate(preview, 's', version, result['publication_id'], anchor)
+    assert not daily_timing.publication_path().exists()
+
+
+def test_locked_report_only_reads_existing_details(locked_v2, tmp_path):
+    log, version, *_ = locked_v2
+    model, report = publication.locked_report(log, tmp_path, 's', version)
+    assert model.formula == log.raw('s')['rounds'][0]['changes']
+    assert report['evaluation_v2']['qualified'] is True
+    archive = log.folder('s') / version / 'stocks.zip'
+    archive.unlink()
+    with pytest.raises(ValueError, match='训练成交'):
+        publication.locked_report(log, tmp_path, 's', version)
+    assert not archive.exists()
+    assert not (tmp_path / 'published.json').exists()
+
+
+def test_check_locked_replays_only_training_and_never_writes_publication(locked_v2, tmp_path, monkeypatch, capsys):
+    import json
+    import sys
+    from tools import refresh_study_signals as command
+
+    log, version, _, _ = locked_v2
+    before = log.raw('s')
+    monkeypatch.setattr(sys, 'argv', ['refresh_study_signals.py', '--check-locked', '--replay'])
+    command.main()
+    rows = json.loads(capsys.readouterr().out)
+    assert len(rows) == 1 and rows[0]['version'] == version and rows[0]['eligible_for_preview']
+    assert rows[0]['fills'] > 0 and rows[0]['symbols'] == 9
+    assert log.raw('s') == before
+    assert not list(tmp_path.glob('published*'))
+
+    (log.folder('s') / version / 'stocks.zip').write_bytes(b'invalid')
+    command.main()
+    blocked, = json.loads(capsys.readouterr().out)
+    assert not blocked['eligible_for_preview'] and '训练成交文件' in blocked['reason']
+    assert not list(tmp_path.glob('published*'))
+
+
+@pytest.mark.parametrize('locked_v2', [' + 0*vix'], indirect=True)
+def test_check_locked_explains_vix_and_disallows_activation(locked_v2, tmp_path, monkeypatch, capsys):
+    import json
+    import sys
+    from tools import refresh_study_signals as command
+
+    monkeypatch.setattr(sys, 'argv', ['refresh_study_signals.py', '--check-locked'])
+    command.main()
+    row, = json.loads(capsys.readouterr().out)
+    assert row['eligible_for_preview'] and row['requires_vix']
+    for invalid in (['--check-locked', '--activate', 'a'], ['--check-locked', '--daily'], ['--daily', '--replay']):
+        monkeypatch.setattr(sys, 'argv', ['refresh_study_signals.py', *invalid])
+        with pytest.raises(SystemExit):
+            command.main()
+    assert not list(tmp_path.glob('published*'))
+
+
+def test_vix_increment_strictly_lags_one_stock_session():
+    p = panel([100., 100.])
+    dates = ['2020-01-02', '2020-01-03', '2020-01-06']
+    bars = [('ABC', d, 50., 50., 50., 50., 1., 'src') for d in dates]
+    etfs = {s: dict.fromkeys(dates, 50.) for s in ('SPY', 'QQQ')}
+    vix = {dates[0]: 14., dates[1]: 19.}
+    out = publication.extend(p, dates, bars, etfs, vix=vix)
+    assert out.vix.iloc[:2].equals(p.vix)
+    assert out.vix.iloc[2:].tolist() == [14., 19.]
+    for invalid in ({}, {dates[0]: 14.}, dict(vix, **{dates[2]: 12.}), dict(vix, **{dates[1]: np.nan})):
+        with pytest.raises(ValueError, match='VIX'):
+            publication.extend(p, dates, bars, etfs, vix=invalid)
+
+
+@pytest.mark.parametrize('locked_v2', [' + 0*vix'], indirect=True)
+def test_vix_preview_requires_fresh_inputs_on_activation_and_daily(locked_v2, tmp_path, monkeypatch):
+    from evoquant.research.inputs import save
+    from evoquant.services import daily_timing
+
+    _, version, anchor, day = locked_v2
+    preview = tmp_path / 'preview.json'
+    path = daily_timing.publication_path()
+    monkeypatch.setattr(daily_timing, 'latest_completed_session', lambda *args: day)
+    prices = {str(anchor): 17.5}
+    monkeypatch.setattr(daily_timing, 'load_increment', lambda root, dates: prices, raising=False)
+    first = daily_timing.generate('s', version, day)
+    save(preview, first)
+    prices[str(anchor)] = 19.
+    with pytest.raises(ValueError, match='VIX'):
+        daily_timing.activate(preview, 's', version, first['publication_id'], day)
+    assert not path.exists()
+    prices[str(anchor)] = 17.5
+    daily_timing.activate(preview, 's', version, first['publication_id'], day)
+    assert not daily_timing.refresh(day)
+    prices[str(anchor)] = 19.
+    assert daily_timing.refresh(day)
+    corrected = daily_timing.read_publication()
+    assert corrected['vix_fingerprint'] != first['vix_fingerprint']
+    prices.clear()
+    with pytest.raises(ValueError, match='VIX'):
+        daily_timing.refresh(day)
+    assert daily_timing.read_publication()['publication_id'] == corrected['publication_id']

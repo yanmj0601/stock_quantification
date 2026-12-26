@@ -93,7 +93,7 @@ npm run dev -- --port 5173 --strictPort
 
 默认窗口为 `var/research/windows/us-10y-available`，其 `inputs/` 下需要 `manifest.json`、`us-repaired.csv`、`vix-research.csv` 和 `etf-benchmarks.csv`。研究中心只读取 `var/lab` 课题，不需要单独生成实验基线。窗口与策略决定快照，执行协议另行校验。已完成课题仍可回放，协议变更后使用新课题编号运行。
 
-使用 `uv run python tools/refresh_study_signals.py --daily` 跟踪已选定的模拟版本。macOS 可用 `uv run python tools/install_daily_signals.py` 安装独立任务。模拟快照默认在 `var/research/published.json`。参见[预览与发布](docs/平台使用指南.md#正式机器人预览与发布)和[快照索引](docs/策略与指标.md#正式机器人快照索引)。研究和人工审批不会自动发布。
+用 `uv run python tools/refresh_study_signals.py --check-locked --replay` 离线核对普通及 V2 锁定模型的训练成交与目标。使用 `uv run python tools/refresh_study_signals.py --daily` 跟踪已选定的模拟版本。macOS 可用 `uv run python tools/install_daily_signals.py` 安装独立任务。模拟快照默认在 `var/research/published.json`。参见[预览与发布](docs/平台使用指南.md#正式机器人预览与发布)和[快照索引](docs/策略与指标.md#正式机器人快照索引)。研究和人工审批不会自动发布。
 
 ## 外部智能体调用
 

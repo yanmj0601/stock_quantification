@@ -180,7 +180,7 @@ git diff --check
 
 当前工作台只使用 `var/research/windows/us-10y-available/inputs` 下的行情清单、个股日线、VIX 与 ETF 基准四份输入，以及可选时点成分资料。按现行 States 87 规则从训练行情逐日计算对照。无需旧批次、基线文件和报告索引，不要为启动工作台生成旧实验数据。保持双策略研究的输入指纹与执行协议校验。缺口重置指标，持仓冻结并承担恢复交易的价差，禁止倒签平仓。决策只使用当时可知的信息，禁止用验证股训练。训练股的成交后窗口仅在回放结束后用于诊断。
 
-`tools/refresh_study_signals.py --daily` 只续算已选定的锁定模拟版。更换版本前需用户明确指定，预览和选用见[平台使用指南](docs/平台使用指南.md#正式机器人预览与发布)。`tools/install_daily_signals.py` 安装 macOS 独立任务。`tools/refresh_timing_payoff_robot.py` 仅用于独立预览或明确要求恢复 States 87。可用 `uv run python tools/index_timing_publication.py` 重建正式快照查询索引。参见[策略与指标](docs/策略与指标.md)和[平台使用指南](docs/平台使用指南.md)。四状态、五档信号、保护等独立离线研发与工作台隔离。
+`tools/refresh_study_signals.py --check-locked --replay` 仅用训练资料复验普通版与 V2 锁定完整模型，不生成预览。`tools/refresh_study_signals.py --daily` 只续算已选定的锁定模拟版。更换版本前需用户明确指定，预览和选用见[平台使用指南](docs/平台使用指南.md#正式机器人预览与发布)。`tools/install_daily_signals.py` 安装 macOS 独立任务。`tools/refresh_timing_payoff_robot.py` 仅用于独立预览或明确要求恢复 States 87。可用 `uv run python tools/index_timing_publication.py` 重建正式快照查询索引。参见[策略与指标](docs/策略与指标.md)和[平台使用指南](docs/平台使用指南.md)。四状态、五档信号、保护等独立离线研发与工作台隔离。
 
 ### 双策略研究工作台
 
