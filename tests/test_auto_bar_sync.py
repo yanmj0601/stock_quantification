@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -6,6 +7,7 @@ from evoquant.providers.base import ProviderBar
 from evoquant.services.auto_sync import AutoBarSyncService
 from evoquant.services.instruments import InstrumentMaster, InstrumentRecord
 from evoquant.services.market_data import MarketDataService
+from evoquant.services.scheduler import SchedulerService
 from evoquant.storage import PostgreSQLStore
 
 
@@ -81,3 +83,55 @@ def test_auto_sync_skips_market_without_initial_bars(tmp_path):
     )
 
     assert created == []
+
+
+def test_auto_sync_recovers_latest_completed_session_on_weekend_or_holiday(tmp_path):
+    store = PostgreSQLStore()
+    InstrumentMaster(store).upsert_many([_instrument("AAA")])
+    MarketDataService(store).sync_bars(Provider(), ["AAA"], Market.US, date(2026, 1, 1), date(2026, 1, 2))
+    service = AutoBarSyncService(store, provider_factory=lambda market: Provider())
+
+    zone = ZoneInfo("America/New_York")
+    assert service.run_due_once(now=datetime(2026, 1, 3, 18, tzinfo=zone)) == []
+    recovered = service.run_due_once(now=datetime(2026, 1, 19, 18, tzinfo=zone))
+    assert len(recovered) == 1
+    assert recovered[0].scheduled_for == "2026-01-16"
+    with store.connection() as conn:
+        assert conn.execute("SELECT COUNT(*) AS n FROM bar_sync_jobs").fetchone()['n'] == 1
+
+
+def test_cn_schedule_waits_for_evening_data_release():
+    store = PostgreSQLStore()
+    instrument = replace(_instrument("600519"), market=Market.CN, exchange="SH", currency="CNY")
+    InstrumentMaster(store).upsert_many([instrument])
+    MarketDataService(store).sync_bars(
+        Provider(), [instrument.symbol], Market.CN, date(2026, 1, 5), date(2026, 1, 5)
+    )
+    service = AutoBarSyncService(store, provider_factory=lambda market: Provider())
+    zone = ZoneInfo("Asia/Shanghai")
+    assert service.run_due_once(
+        now=datetime(2026, 1, 6, 18, 29, tzinfo=zone), market=Market.CN
+    ) == []
+    jobs = service.run_due_once(now=datetime(2026, 1, 6, 18, 30, tzinfo=zone), market=Market.CN)
+    assert [(job.scheduled_for, job.status) for job in jobs] == [("2026-01-06", "success")]
+
+
+def test_scheduler_upgrades_only_previous_cn_defaults_once():
+    store = PostgreSQLStore()
+    with store.connection() as conn:
+        conn.executemany(
+            "INSERT INTO schedule_configs (id, market, enabled, timezone, run_time, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                ("cn", "CN", 0, "Asia/Shanghai", "15:30", "old"),
+                ("us", "US", 1, "America/New_York", "15:30", "old"),
+            ],
+        )
+    schedules = SchedulerService(store).list_configs()
+    cn, us = schedules
+    assert (cn.id, cn.run_time, cn.enabled) == ("cn", "18:30", False)
+    assert (us.id, us.run_time, us.updated_at) == ("us", "15:30", "old")
+    assert SchedulerService(store).list_configs() == schedules
+    with store.connection() as conn:
+        conn.execute("UPDATE schedule_configs SET run_time='20:00' WHERE market='CN'")
+    assert SchedulerService(store).list_configs()[0].run_time == "20:00"

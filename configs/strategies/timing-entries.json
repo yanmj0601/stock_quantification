@@ -1,0 +1,17 @@
+[
+  {"policy":"timing","reclaim":true},
+  {"policy":"timing","limit_chase":true},
+  {"policy":"timing","reclaim":true,"limit_chase":true},
+  {"policy":"timing","exit_mode":"bounce"},
+  {"policy":"timing","exit_mode":"weak_market"},
+  {"confirm":15},
+  {"confirm":25},
+  {"policy":"timing","reclaim":true,"exit_mode":"bounce"},
+  {"policy":"timing","reclaim":true,"exit_mode":"weak_market"},
+  {"policy":"timing","reclaim":true,"confirm":15},
+  {"policy":"timing","reclaim":true,"confirm":25},
+  {"policy":"timing","limit_chase":true,"exit_mode":"bounce"},
+  {"policy":"timing","reclaim":true,"limit_chase":true,"exit_mode":"weak_market"},
+  {"policy":"timing","reclaim":true,"limit_chase":true,"confirm":15},
+  {"policy":"timing","reclaim":true,"limit_chase":true,"confirm":25}
+]

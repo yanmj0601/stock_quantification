@@ -1,0 +1,30 @@
+{
+  "ticket": {
+    "id": "repeat-recovery-codex",
+    "track": "timing",
+    "objective": "上轮三档仓位在硬止损后常于下个开盘无条件回补。请用同一组价量条件设计有清晰零仓状态的趋势模型，比较正常回撤时减仓、趋势重新确认后加仓。允许在趋势未破坏时长期持有，避免频繁切换。优先要求卖飞率不高于 States 87、改善扣费后收益，检查换手是否下降。两轮之间只改变一个可解释的条件，不能使用验证股、后验标签或个股专属参数。",
+    "title": "复验 · 趋势确认后再加仓",
+    "budget": 2,
+    "patience": 2,
+    "slot": "model",
+    "max_drawdown": 0.3,
+    "hard_stop": 0.18,
+    "min_improvement": 0.002
+  },
+  "proposals": [
+    {
+      "hypothesis": "以近50日高点回撤18%代理硬止损，近10日出现深跌且尚未连续三日站回60日均线并获成交量确认时保持零仓，普通回撤连续五日低于60日均线才减至半仓。预期较States 87卖飞率不升、换手下降、年化净收益提升至少0.2个百分点且最大回撤不超过30%。",
+      "formula": "where((max(where((close<=0.82*max(high,50)),1,0),10)>0)&((min(close,3)<=mean(close,60))|(mean(volume,5)<mean(volume,20))),0,where((max(close,5)<mean(close,60)),0.5,1))",
+      "rebalance": 10,
+      "max_positions": 12,
+      "overlay": false
+    },
+    {
+      "hypothesis": "仅将普通回撤减仓确认期由5日延至10日，近10日收盘价均低于当前60日均线才减至半仓，深跌零仓与价量恢复条件保持不变。预期减少短期回撤引发的仓位切换，较States 87卖飞率不升、换手下降、年化净收益提升至少0.2个百分点且最大回撤不超过30%。",
+      "formula": "where((max(where((close<=0.82*max(high,50)),1,0),10)>0)&((min(close,3)<=mean(close,60))|(mean(volume,5)<mean(volume,20))),0,where((max(close,10)<mean(close,60)),0.5,1))",
+      "rebalance": 10,
+      "max_positions": 12,
+      "overlay": false
+    }
+  ]
+}

@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import logging
+import os
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from evoquant.services.security_lifecycle import Lifecycle
 from evoquant.domain import Market
 from evoquant.providers.base import MarketDataProvider
 from evoquant.services.bar_sync import BarSyncJob, BarSyncJobService
 from evoquant.services.instruments import InstrumentMaster
+from evoquant.services.kline_completeness import latest_completed_session
 from evoquant.services.market_data import MarketDataService
 from evoquant.services.scheduler import SchedulerService
 from evoquant.storage import PostgreSQLStore
@@ -22,17 +26,23 @@ class AutoBarSyncService:
         self.store = store
         self.provider_factory = provider_factory
 
-    def run_due_once(self, *, now: datetime | None = None) -> list[BarSyncJob]:
+    def run_due_once(self, *, now: datetime | None = None, market: Market | None = None) -> list[BarSyncJob]:
         now = now or datetime.now(tz=ZoneInfo("UTC"))
         created: list[BarSyncJob] = []
         for config in SchedulerService(self.store).list_configs():
-            if not config.enabled:
+            if not config.enabled or (market is not None and config.market != market):
                 continue
             local_now = now.astimezone(ZoneInfo(config.timezone))
-            if local_now.strftime("%H:%M") < config.run_time:
+            try:
+                target = latest_completed_session(config.market, now)
+            except ValueError:
+                logging.getLogger(__name__).exception('无法确定同步交易日 market=%s', config.market.value)
                 continue
-            if self._already_ran(config.market, local_now.date().isoformat()):
+            # 服务跨日恢复时仍可以补最近已收盘交易日。
+            if target is None or (target == local_now.date() and local_now.strftime("%H:%M") < config.run_time):
                 continue
+            if config.market is Market.US and os.getenv('EVOQUANT_US_LIFECYCLE') == '1':
+                Lifecycle(self.store).check_daily(target)
             symbols = [
                 item.symbol
                 for item in InstrumentMaster(self.store).list_by_market(config.market)
@@ -41,147 +51,8 @@ class AutoBarSyncService:
             if not symbols or MarketDataService(self.store).latest_session(config.market, symbols) is None:
                 continue
             service = BarSyncJobService(self.store)
-            job = service.create_job(
-                config.market,
-                mode="incremental",
-                batch_size=25,
-                scheduled_for=local_now.date().isoformat(),
-            )
-            completed = service.run_job(
-                job.id,
-                self.provider_factory(config.market),
-                today=local_now.date(),
-            )
-            created.append(completed)
-            if completed.status in ("success", "partial"):
-                try:
-                    self.run_auto_trading(config.market, local_now.date())
-                except Exception:
-                    import logging
-                    logging.getLogger("evoquant").exception(
-                        f"Auto trading failed for market {config.market.value}"
-                    )
+            job = service.create_scheduled_attempt(config.market, target, symbols, now=now)
+            if job is not None:
+                completed = service.run_job(job.id, lambda: self.provider_factory(config.market), today=target)
+                created.append(completed)
         return created
-
-    def run_auto_trading(self, market: Market, today: date) -> None:
-        from evoquant.services.signals import SignalScanner
-        from evoquant.services.drafts import PaperOrderDraftService
-        from evoquant.domain import SignalSide
-        from evoquant.api import _latest_sync_coverage
-
-        # 1. 读取全部模拟账户。
-        with self.store.connection() as conn:
-            account_rows = conn.execute("SELECT id, name, cash, nav FROM paper_accounts").fetchall()
-        
-        if not account_rows:
-            return
-
-        # 2. 读取当前市场的全部可交易标的。
-        symbols = [
-            item.symbol
-            for item in InstrumentMaster(self.store).list_by_market(market)
-            if item.tradable
-        ]
-        if not symbols:
-            return
-
-        # 3. 按策略所需的最小日期范围加载信号行情。
-        lookback_long = 120
-        limit = lookback_long + 30
-        with self.store.connection() as conn:
-            session_rows = conn.execute(
-                "SELECT DISTINCT session FROM market_bars WHERE market = ? ORDER BY session DESC LIMIT ?",
-                (market.value, limit),
-            ).fetchall()
-        if session_rows:
-            sessions = sorted([row["session"] for row in session_rows])
-            start_date = date.fromisoformat(sessions[0])
-        else:
-            start_date = date(1900, 1, 1)
-
-        bars = MarketDataService(self.store).list_bars(market, symbols, start_date, today)
-        coverage_val = _latest_sync_coverage(self.store, market, has_cached_bars=bool(bars))
-
-        # 4. 为每个账户运行自动研究流程。
-        draft_service = PaperOrderDraftService(self.store)
-        scanner = SignalScanner(self.store)
-
-        for act_row in account_rows:
-            account_id = act_row["id"]
-            account_nav = float(act_row["nav"])
-
-            # 读取当前持仓。
-            with self.store.connection() as conn:
-                positions = conn.execute(
-                    "SELECT symbol, quantity, average_cost FROM paper_positions WHERE account_id = ?",
-                    (account_id,),
-                ).fetchall()
-            pos_map = {pos["symbol"]: float(pos["quantity"]) for pos in positions}
-
-            # 运行信号扫描。
-            scan = scanner.run_scan(
-                strategy_template="cross_sectional_momentum",
-                parameters={
-                    "lookback_long": 120,
-                    "lookback_short": 20,
-                    "top_n": 20,
-                    "exit_rank": 50,
-                    "max_weight": 0.08,
-                    "min_amount": 10000000,
-                    "max_volatility": 0.45,
-                    "max_drawdown": 0.35,
-                },
-                market_scope=[market],
-                universe={market: symbols},
-                bars=bars,
-                coverage={market: coverage_val},
-                current_positions=pos_map,
-            )
-
-            if scan.status != "success":
-                continue
-
-            # 读取信号结果。
-            results = scanner.list_results(scan.id)
-
-            for result in results:
-                # 只有买入和卖出信号需要创建草稿。
-                if result.signal not in ("buy", "sell"):
-                    continue
-
-                # 计算当前持仓权重。
-                pos = next((p for p in positions if p["symbol"] == result.symbol), None)
-                current_weight = (float(pos["quantity"]) * result.close) / account_nav if pos else 0.0
-
-                # 创建模拟订单草稿。
-                draft_service.create_draft(
-                    scan_id=scan.id,
-                    account_id=account_id,
-                    strategy_id="cross_sectional_momentum",
-                    symbol=result.symbol,
-                    market=market,
-                    side=SignalSide(result.signal),
-                    target_weight=result.target_weight,
-                    current_weight=current_weight,
-                    reference_price=result.close,
-                    reason=result.reason,
-                    risk_flags=result.risk_flags,
-                    trade_session=today,
-                )
-
-                # 定时研究只留下草稿，必须由人工明确审批。
-
-    def _already_ran(self, market: Market, local_date: str) -> bool:
-        with self.store.connection() as conn:
-            row = conn.execute(
-                """
-                SELECT 1
-                FROM bar_sync_jobs
-                WHERE market = ?
-                  AND mode = 'incremental'
-                  AND scheduled_for = ?
-                LIMIT 1
-                """,
-                (market.value, local_date),
-            ).fetchone()
-        return row is not None

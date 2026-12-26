@@ -1,0 +1,33 @@
+{
+  "ticket": {
+    "id": "repeat-v2-trend-recovery",
+    "title": "复现 · V2 趋势减仓与分阶段恢复",
+    "track": "timing",
+    "slot": "model",
+    "evaluation": "v2",
+    "objective": "首轮复现原趋势 R3 作同场对照，后续每轮从本课题最优合格公式出发，先读上一轮失败原因。尽量保留对照的入场条件。设计通用的动态减仓和分阶段恢复机制，减少过早退出和来回调仓。重点提高整体上涨捕获，降低单股回撤中位数，保持趋势参与及双倍费用年化。每轮一个新假设，说明何时减仓、何时恢复。仓位由历史行情计算，尽量限制档位和换手。只允许因果公式，不引用持仓、未来信息或验证股，不按股票特调。禁用未提供的函数。单边费用0.15%，次开成交。每轮用已给出的实测数据与首轮对比，复盘具体得失和下一轮改进方向。",
+    "budget": 4,
+    "patience": 4,
+    "hard_stop": 0.18,
+    "max_drawdown": 0.3,
+    "min_improvement": 0.002
+  },
+  "proposals": [
+    {
+      "hypothesis": "对照复现。保持趋势 R3 公式，检验 V2 是否仍给出 58.61 分且通过全部训练门槛。",
+      "formula": "where((mean(close,8) >= 0.96 * mean(close,63)) | (mean(close / spy,8) >= mean(close / spy,63)), where((mean(spy,5) < 0.97 * mean(spy,63)) & (mean(close,8) < mean(close,63)), 0.5, 1), 0)"
+    },
+    {
+      "hypothesis": "双弱解除后先回补到 75%，直到最近五日都没有双弱才满仓。预期减少反复下跌时的单股回撤，检查整体上涨捕获和换手代价。",
+      "formula": "where((mean(close,8) >= 0.96 * mean(close,63)) | (mean(close / spy,8) >= mean(close / spy,63)), where((mean(spy,5) < 0.97 * mean(spy,63)) & (mean(close,8) < mean(close,63)), 0.5, where(max((mean(spy,5) < 0.97 * mean(spy,63)) & (mean(close,8) < mean(close,63)),5) > 0, 0.75, 1)), 0)"
+    },
+    {
+      "hypothesis": "在第二轮恢复期加入个股强度确认，三日均线收复 21 日均线时提前满仓。若整体捕获未改善或换手、趋势净损失越过门槛，则不支持提前恢复。",
+      "formula": "where((mean(close,8) >= 0.96 * mean(close,63)) | (mean(close / spy,8) >= mean(close / spy,63)), where((mean(spy,5) < 0.97 * mean(spy,63)) & (mean(close,8) < mean(close,63)), 0.5, where((max((mean(spy,5) < 0.97 * mean(spy,63)) & (mean(close,8) < mean(close,63)),5) > 0) & (mean(close,3) < mean(close,21)), 0.75, 1)), 0)"
+    },
+    {
+      "hypothesis": "轻度双弱时保留 75%，八日均价低于季均线的 96% 才降至半仓，恢复沿用第二轮。检验减少浅回调减仓能否提高整体上涨参与并守住第二轮回撤。",
+      "formula": "where((mean(close,8) >= 0.96 * mean(close,63)) | (mean(close / spy,8) >= mean(close / spy,63)), where((mean(spy,5) < 0.97 * mean(spy,63)) & (mean(close,8) < mean(close,63)), where(mean(close,8) < 0.96 * mean(close,63), 0.5, 0.75), where(max((mean(spy,5) < 0.97 * mean(spy,63)) & (mean(close,8) < mean(close,63)),5) > 0, 0.75, 1)), 0)"
+    }
+  ]
+}

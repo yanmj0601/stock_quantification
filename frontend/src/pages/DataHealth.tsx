@@ -1,226 +1,126 @@
-import { Clock3, DatabaseZap, HardDrive, RadioTower, RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
-import { apiGet, apiPost } from "../api";
+import { RefreshCw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { apiGet, apiPost } from '../api';
+import SecurityLifecycle from '../components/SecurityLifecycle';
+import TaskCenter, { taskNames } from '../components/TaskCenter';
 
-type DataHealthPayload = { dataset_count: number };
-type SyncJob = {
-  id: string;
-  market: string;
-  provider: string;
-  status: string;
-  started_at: string;
-  finished_at?: string;
-  message: string;
+type Market = 'US' | 'CN';
+type Job = {
+  id: string; market: Market; mode: string; status: string; total_symbols: number;
+  completed_symbols: number; success_symbols: number; failed_symbols: number; progress: number;
 };
-type BarSyncJob = {
-  id: string;
-  market: string;
-  mode: string;
-  status: string;
-  total_symbols: number;
-  target_symbols: string[];
-  completed_symbols: number;
-  success_symbols: number;
-  failed_symbols: number;
-  progress: number;
-  scheduled_for: string;
-  updated_at: string;
-};
-type ScheduleConfig = {
-  market: string;
-  enabled: boolean;
-  run_time: string;
-  timezone: string;
-};
-
-const offlineFeeds = [
-  ["bars.us.daily", "fresh", "offline example"],
-  ["bars.cn.daily", "watch", "offline example"],
-  ["crypto.ohlcv.1h", "fresh", "offline example"],
-  ["corporate.actions", "empty", "offline example"],
-];
-
-function DataHealth() {
-  const [payload, setPayload] = useState<DataHealthPayload>({ dataset_count: 0 });
-  const [jobs, setJobs] = useState<SyncJob[]>([]);
-  const [barJobs, setBarJobs] = useState<BarSyncJob[]>([]);
-  const [schedules, setSchedules] = useState<ScheduleConfig[]>([]);
-  const [state, setState] = useState("loading");
-  const [message, setMessage] = useState<string | null>(null);
-  const isUsSyncing = state === "syncing" || barJobs.some((job) => job.market === "US" && (job.status === "queued" || job.status === "running"));
-  const isCnSyncing = state === "syncing" || barJobs.some((job) => job.market === "CN" && (job.status === "queued" || job.status === "running"));
-
-  const load = () => {
-    setState("loading");
-    Promise.all([
-      apiGet<DataHealthPayload>("/api/data-health"),
-      apiGet<SyncJob[]>("/api/data-sync/jobs"),
-      apiGet<BarSyncJob[]>("/api/data-sync/bar-jobs"),
-      apiGet<ScheduleConfig[]>("/api/schedules"),
-    ])
-      .then(([data, jobRows, barJobRows, scheduleRows]) => {
-        setPayload(data);
-        setJobs(jobRows);
-        setBarJobs(barJobRows);
-        setSchedules(scheduleRows);
-        setMessage(null);
-        setState("ready");
-      })
-      .catch(() => {
-        setPayload({ dataset_count: 3 });
-        setJobs([]);
-        setBarJobs([]);
-        setSchedules([
-          { market: "CN", enabled: true, run_time: "15:30", timezone: "Asia/Shanghai" },
-          { market: "US", enabled: true, run_time: "16:30", timezone: "America/New_York" },
-        ]);
-        setMessage("API unavailable. Showing offline example data sources.");
-        setState("fallback");
-      });
+type MarketData = {
+  market: Market; total_symbols: number; covered_symbols: number; bar_count: number;
+  history_250_symbols: number; coverage: number; first_session: string | null;
+  latest_session: string | null; oldest_latest_session: string | null; active_job: Job | null;
+  completeness: {
+    calendar_available: boolean; window_start: string | null; as_of_session: string | null;
+    assessed_symbols: number; unknown_listing_symbols: number; not_yet_listed_symbols: number;
+    listing_date_source: string;
+    thresholds: {threshold: number; symbols: number; ratio: number}[];
   };
+};
+type Overview = { markets: MarketData[] };
+const running = (job?: Job) => !!job && ['queued', 'running', 'cancelling'].includes(job.status);
+const count = (value: number) => value.toLocaleString('zh-CN');
 
+export default function DataHealth() {
+  const [data, setData] = useState<Overview | null>(null);
+  const [jobs, setJobs] = useState<Partial<Record<Market, Job>>>({});
+  const [pending, setPending] = useState<Partial<Record<Market, boolean>>>({});
+  const [error, setError] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const [taskRefresh, setTaskRefresh] = useState(0);
+  const [rebuild, setRebuild] = useState<Market | null>(null);
+  const lastOverviewRead = useRef(0);
   useEffect(() => {
-    load();
-  }, []);
-
+    const controller = new AbortController();
+    apiGet<Overview>('/api/data-health', controller.signal).then(value => {
+      if (controller.signal.aborted) return;
+      setData(value); setError(''); lastOverviewRead.current = Date.now();
+      setJobs(current => {
+        const next = {...current};
+        value.markets.forEach(row => { if (row.active_job) next[row.market] = row.active_job; });
+        return next;
+      });
+    }).catch((e: Error) => { if (!controller.signal.aborted) setError(e.message); });
+    return () => controller.abort();
+  }, [refresh]);
   useEffect(() => {
-    if (!barJobs.some((job) => job.status === "queued" || job.status === "running")) return;
-    const timer = window.setInterval(load, 5000);
-    return () => window.clearInterval(timer);
-  }, [barJobs]);
+    const active = Object.values(jobs).filter(running);
+    if (!active.length) return;
+    const controller = new AbortController();
+    let inFlight = false;
+    const timer = window.setInterval(async () => {
+      if (inFlight || document.hidden) return;
+      inFlight = true;
+      try {
+        const results = await Promise.all(active.map(job => apiGet<Job>(`/api/data-sync/bar-jobs/${encodeURIComponent(job.id)}`, controller.signal)));
+        if (controller.signal.aborted) return;
+        setError('');
+        setJobs(current => {
+          const next = {...current};
+          results.forEach(job => { if (next[job.market]?.id === job.id) next[job.market] = job; });
+          return next;
+        });
+        if (results.some(job => !running(job)) || Date.now() - lastOverviewRead.current >= 30000) setRefresh(value => value + 1);
+      } catch (e) { if (!controller.signal.aborted) setError(`进度刷新失败：${(e as Error).message}，将自动重试。`); }
+      finally { inFlight = false; }
+    }, 3000);
+    return () => { window.clearInterval(timer); controller.abort(); };
+  }, [jobs]);
 
-  const requestSync = (market: "US" | "CN", scope: "instruments" | "bars") => {
-    setMessage(null);
-    setState("syncing");
-    const path = scope === "instruments" ? `/api/data-sync/${market}/instruments` : `/api/data-sync/${market}/bars/jobs`;
-    apiPost(path, {})
-      .then(() => load())
-      .catch((error: Error) => {
-        setMessage(error.message);
-        setState("ready");
-      });
-  };
-
-  const requestRetry = (jobId: string) => {
-    setMessage(null);
-    setState("syncing");
-    apiPost(`/api/data-sync/bar-jobs/${jobId}/retry`, { batch_size: 1 })
-      .then(() => load())
-      .catch((error: Error) => {
-        setMessage(error.message);
-        setState("ready");
-      });
-  };
-
-  return (
-    <div className="page-stack">
-      <div className="toolbar">
-        <span className={`pill ${state === "fallback" ? "warning" : "ok"}`}>{state}</span>
-        <button
-          className="small-button"
-          type="button"
-          disabled={isUsSyncing}
-          onClick={() => requestSync("US", "bars")}
-        >
-          {isUsSyncing ? "US Syncing..." : "Sync US Market"}
-        </button>
-        <button
-          className="small-button"
-          type="button"
-          disabled={isCnSyncing}
-          onClick={() => requestSync("CN", "bars")}
-        >
-          {isCnSyncing ? "CN Syncing..." : "Sync CN Market"}
-        </button>
-        <button className="icon-button" type="button" title="Refresh" onClick={load}><RefreshCw size={16} /></button>
-      </div>
-      {message && <p className="inline-message" role="status">{message}</p>}
-      <div className="kpi-grid">
-        <div className="kpi-tile"><DatabaseZap size={18} /><span>Datasets</span><strong>{payload.dataset_count}</strong></div>
-        <div className="kpi-tile"><RadioTower size={18} /><span>Bar Jobs</span><strong>{barJobs.length}</strong></div>
-        <div className="kpi-tile"><Clock3 size={18} /><span>Schedules</span><strong>{schedules.filter((schedule) => schedule.enabled).length}</strong></div>
-        <div className="kpi-tile"><HardDrive size={18} /><span>Storage</span><strong>PostgreSQL</strong></div>
-      </div>
-      <div className="panel-grid two">
-        <section className="panel">
-          <div className="panel-header">
-            <h2>Bar Sync Jobs</h2>
-            <span>{barJobs.length} jobs</span>
-          </div>
-          {barJobs.length === 0 ? (
-            <div className="empty-state">
-              <strong>No bar sync jobs yet</strong>
-              <span>Use Sync US Bars or Sync CN Bars to start a batched background job.</span>
-            </div>
-          ) : (
-            <div className="health-grid">
-              {barJobs.map((job) => (
-                <div className="health-row" key={job.id}>
-                  <span>{job.market} / {job.mode}</span>
-                  <span className={`badge ${job.status}`}>{job.status}</span>
-                  <small>
-                    <span>{job.completed_symbols}/{job.total_symbols} symbols · ok {job.success_symbols} · failed {job.failed_symbols} · {(job.progress * 100).toFixed(1)}%</span>
-                    {job.failed_symbols > 0 && job.status !== "queued" && job.status !== "running" && (
-                      <button className="small-button" type="button" onClick={() => requestRetry(job.id)}>Retry failed</button>
-                    )}
-                  </small>
-                </div>
-              ))}
-            </div>
-          )}
+  async function update(market: Market, mode: 'incremental' | 'initial') {
+    setPending(current => ({...current, [market]: true})); setError(''); setRebuild(null);
+    try {
+      const job = await apiPost<Job>(`/api/data-sync/${market}/bars/jobs`, {mode});
+      setJobs(current => ({...current, [market]: job}));
+      setTaskRefresh(value => value + 1);
+    } catch (e) { setError((e as Error).message); }
+    finally { setPending(current => ({...current, [market]: false})); }
+  }
+  return <div className="page-stack">
+    <div className="action-row">
+      <button className="icon-button" type="button" aria-label="刷新数据概况" title="刷新数据概况" onClick={() => setRefresh(value => value + 1)}><RefreshCw size={16} /></button></div>
+    {error && <p className="auth-error" role="alert">{error}</p>}
+    {!data && <div className="empty-state">{error ? '数据概况加载失败，请刷新重试。' : '正在读取数据概况…'}</div>}
+    <div className="panel-grid market-data-grid">{data?.markets.map(row => {
+      const job = jobs[row.market];
+      const busy = !!pending[row.market] || running(job);
+      const progress = Math.round(Math.min(1, Math.max(0, job?.progress ?? 0)) * 100);
+      return <section className="panel" key={row.market}>
+        <div className="panel-header"><h2>{row.market === 'US' ? '美股' : 'A股'}</h2><span className={`badge ${row.coverage >= .7 ? 'active' : 'watch'}`}>{row.coverage >= .7 ? '覆盖达标' : '待补齐'}</span></div>
+        <p className="inline-message">{row.market === 'US' ? '标普500＋标普400＋标普600 · Yahoo 主源 / Tiingo 备用' : '中证800＋中证1000 · BaoStock 主源 / Yahoo 备用'}</p>
+        <div className="metric-grid">
+          <div><span>行情覆盖率</span><strong>{(row.coverage * 100).toFixed(1)}%</strong></div>
+          <div><span>有行情 / 可交易股票</span><strong>{count(row.covered_symbols)} / {count(row.total_symbols)}</strong></div>
+          <div><span>已缓存日K</span><strong>{count(row.bar_count)} 条</strong></div>
+          <div><span>至少250根日K</span><strong>{count(row.history_250_symbols)} 只</strong></div>
+        </div>
+        <section className="kline-completeness" aria-label={`${row.market === 'US' ? '美股' : 'A股'} K线完善度`}>
+          <div className="panel-header"><h3>K线完善度</h3><span className="inline-message">近5年 · 累计达标占比</span></div>
+          {row.completeness.calendar_available ? <>
+            <div className="completeness-grid">{row.completeness.thresholds.map(tier => <div key={tier.threshold}>
+              <span>完善度 ≥{Math.round(tier.threshold * 100)}%</span>
+              <strong>{(tier.ratio * 100).toFixed(1)}<small>%</small></strong>
+              <progress value={tier.ratio} max={1} aria-label={`完善度至少${Math.round(tier.threshold * 100)}%的股票占比`} />
+              <span>{count(tier.symbols)} / {count(row.total_symbols)} 只</span>
+            </div>)}</div>
+            <p className="inline-message">统计至 {row.completeness.as_of_session}（已收盘交易日）；已评估 {count(row.completeness.assessed_symbols)} 只，上市日期待确认 {count(row.completeness.unknown_listing_symbols)} 只
+              {row.completeness.not_yet_listed_symbols > 0 ? `，尚无应有交易日 ${count(row.completeness.not_yet_listed_symbols)} 只` : ''}。</p>
+          </> : <p className="inline-message" role="status">交易日历不可用，暂时无法计算完善度。</p>}
         </section>
-        <section className="panel">
-          <div className="panel-header">
-            <h2>Sync Jobs</h2>
-            <span>{state === "fallback" ? "offline examples" : `${jobs.length} jobs`}</span>
-          </div>
-          {jobs.length === 0 && state !== "fallback" ? (
-            <div className="empty-state">
-              <strong>No sync jobs yet</strong>
-              <span>Run a manual sync after configuring provider credentials or local data source.</span>
-            </div>
-          ) : state === "fallback" ? (
-            <div className="health-grid">
-              {offlineFeeds.map(([feed, status, note]) => (
-                <div className="health-row" key={feed}>
-                  <span>{feed}</span>
-                  <span className={`badge ${status}`}>{status}</span>
-                  <small>{note}</small>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="health-grid">
-              {jobs.map((job) => (
-                <div className="health-row" key={job.id}>
-                  <span>{job.market} / {job.provider}</span>
-                  <span className={`badge ${job.status}`}>{job.status}</span>
-                  <small>{job.message || job.started_at}</small>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-        <section className="panel">
-          <div className="panel-header">
-            <h2>Schedules</h2>
-            <span>manual scheduler</span>
-          </div>
-          <div className="health-grid">
-            {schedules.map((schedule) => (
-              <div className="health-row schedule-row" key={schedule.market}>
-                <span>{schedule.market}</span>
-                <span className={`badge ${schedule.enabled ? "active" : "paused"}`}>
-                  {schedule.enabled ? "active" : "paused"}
-                </span>
-                <small>{schedule.run_time} {schedule.timezone}</small>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-    </div>
-  );
+        <p className="inline-message data-detail">历史范围：{row.first_session ?? '暂无'} 至 {row.latest_session ?? '暂无'}<br />已覆盖股票最早的末条日期：{row.oldest_latest_session ?? '暂无'}</p>
+        <div className="action-row"><button className="primary-button" type="button" disabled={busy} onClick={() => update(row.market, 'incremental')}>{busy ? '正在更新…' : '增量更新'}</button>
+          <button className="small-button" type="button" disabled={busy} onClick={() => setRebuild(row.market)}>重建历史数据</button></div>
+        {rebuild === row.market && <div className="data-detail" role="group" aria-label="确认重建历史数据"><p className="inline-message">将重新拉取近5年日K并覆盖相同日期，耗时较长；不会预先清空已有数据。</p><div className="action-row"><button className="small-button" type="button" onClick={() => update(row.market, 'initial')}>确认重建</button><button className="small-button" type="button" onClick={() => setRebuild(null)}>取消</button></div></div>}
+        {running(job) && <div className="data-detail" aria-live="polite"><p className="inline-message">{job?.status === 'queued' ? '等待开始' : '正在拉取'} · {job?.completed_symbols} / {job?.total_symbols} 只 · {progress}%</p>
+          <progress className="data-progress" aria-label={`${row.market} 数据更新进度`} value={progress} max={100} />
+          <p className="inline-message">成功 {job?.success_symbols} 只，失败 {job?.failed_symbols} 只</p></div>}
+        {job && !running(job) && <p className="inline-message data-detail" role="status">本次更新{job.status === 'success' ? '完成' : taskNames[job.status] ?? job.status}：成功 {job.success_symbols} 只，失败 {job.failed_symbols} 只。{job.failed_symbols > 0 || job.status === 'interrupted' ? '可从后台任务重试失败与未处理股票。' : ''}</p>}
+      </section>;
+    })}</div>
+    <SecurityLifecycle refresh={refresh} />
+    <TaskCenter kind="bar_sync" refreshKey={refresh + taskRefresh} onFinished={() => setRefresh(value => value + 1)} onRetried={() => setRefresh(value => value + 1)} />
+  </div>;
 }
-
-export default DataHealth;

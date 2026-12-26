@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Any
 
+from evoquant.services.security_lifecycle import eligible
 from evoquant.domain import Market, new_id, utc_now
 from evoquant.providers.base import MarketDataProvider, ProviderBar
+from evoquant.providers.failover import FailoverProvider, provider_failure
 from evoquant.storage import PostgreSQLStore, dumps, loads
 
 
@@ -120,18 +124,69 @@ class MarketDataService:
         start: date,
         end: date,
         timeframe: str = "1d",
+        *,
+        starts_by_symbol: dict[str, date] | None = None,
+        before_write: Callable[[Any], None] | None = None,
     ) -> SyncJob:
         requested = list(dict.fromkeys(symbols))
+        floors = {}
+        if market is Market.US:
+            with self.store.connection() as conn:
+                requested = eligible(conn, market, requested, end)
+                if symbols and not requested:
+                    raise ValueError('本次所选证券均已归档、隔离或全日停牌')
+                # 部分供应商把母公司的历史复制到分拆后的代码，整段重取时也要截断。
+                floors = {s: date.fromisoformat(row['effective_on']) for row in conn.execute(
+                    """SELECT activated,effective_on FROM security_events
+                       WHERE market='US' AND kind='spinoff'""").fetchall() for s in loads(row['activated'])}
         started_at = utc_now().isoformat()
-        provider_bars = provider.sync_bars(requested, market, start, end, timeframe)
+        reasons: dict[str, str] = {}
+
+        def fetch(group: list[str], since: date) -> list[ProviderBar]:
+            received = provider.sync_bars(group, market, since, end, timeframe)
+            # 适配器的诊断只对应本次请求，下一个分组会刷新它。
+            for symbol in group:
+                if reason := provider_failure(provider, symbol):
+                    reasons[symbol] = reason
+            return received
+
+        if starts_by_symbol is None:
+            provider_bars = fetch(requested, start) if requested else []
+        else:
+            provider_bars = []
+            groups: dict[date, list[str]] = {}
+            for symbol in requested:
+                groups.setdefault(starts_by_symbol[symbol], []).append(symbol)
+            for group_start, group in groups.items():
+                if group_start > end:
+                    # 已缓存至目标日或区间仅含周末，沿用最后一根而非误报下载失败。
+                    placeholders = ','.join('?' for _ in group)
+                    with self.store.connection() as conn:
+                        cached = conn.execute(f'''SELECT DISTINCT ON (symbol)
+                            symbol, market, session, open, high, low, close, volume, amount,
+                            adjusted, suspended, limit_up, limit_down, source
+                            FROM market_bars WHERE market=? AND session<=? AND symbol IN ({placeholders})
+                            ORDER BY symbol, session DESC''', (market.value, end.isoformat(), *group)).fetchall()
+                    provider_bars.extend(_bar_from_row(row) for row in cached)
+                else:
+                    provider_bars.extend(fetch(group, group_start))
+        wanted = set(requested)
+        provider_bars = [bar for bar in provider_bars if bar.symbol in wanted and bar.market is market]
+        provider_bars = self._consistent_sources(provider, provider_bars, requested, market, end, timeframe, reasons)
+        provider_bars = [bar for bar in provider_bars if bar.symbol in wanted and bar.market is market
+                         and bar.session >= floors.get(bar.symbol, date.min)]
         bars = [_provider_to_market_bar(bar) for bar in provider_bars]
-        returned_symbols = {bar.symbol for bar in bars}
-        failures = tuple(symbol for symbol in requested if symbol not in returned_symbols)
+        required = getattr(provider, 'required_session', None)
+        returned_symbols = {bar.symbol for bar in bars if required is None or bar.session == required}
+        failures = tuple(
+            f'{symbol}: {reasons[symbol]}' if symbol in reasons else symbol
+            for symbol in requested if symbol not in returned_symbols
+        )
         total_symbols = len(requested)
-        success_symbols = len(returned_symbols)
         failed_symbols = len(failures)
+        success_symbols = total_symbols - failed_symbols
         coverage = round(success_symbols / total_symbols, 4) if total_symbols else 0.0
-        status = "success" if failed_symbols == 0 else "partial"
+        status = 'success' if not failed_symbols else ('partial' if success_symbols else 'failed')
         now = utc_now().isoformat()
         job = SyncJob(
             id=new_id("sync"),
@@ -149,6 +204,13 @@ class MarketDataService:
         )
 
         with self.store.connection() as conn:
+            if before_write is not None:
+                before_write(conn)
+            if market is Market.US and bars:
+                # 外部拉取期间可能已归档，写入前在股票池锁下复核。
+                conn.execute("SELECT pg_advisory_xact_lock(hashtext('evoquant:universe:US'))")
+                if eligible(conn, market, requested, end) != requested:
+                    raise RuntimeError('证券状态已变化，取消本批写入')
             conn.executemany(
                 """
                 INSERT INTO market_bars (
@@ -191,6 +253,22 @@ class MarketDataService:
                     for bar in bars
                 ],
             )
+            adjustments = [
+                (bar.symbol, bar.market.value, bar.session.isoformat(), bar.source,
+                 *bar.adjustment.original_ohlc, bar.adjustment.factor, bar.adjustment.cash_dividend,
+                 bar.adjustment.split_ratio)
+                for bar in provider_bars if isinstance(bar, ProviderBar) and bar.adjustment is not None
+            ]
+            if adjustments:
+                conn.executemany("""INSERT INTO market_bar_adjustments (
+                    symbol, market, session, source, original_open, original_high, original_low, original_close,
+                    adjustment_factor, cash_dividend, split_ratio
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (symbol, market, session, source) DO UPDATE SET
+                    original_open=excluded.original_open, original_high=excluded.original_high,
+                    original_low=excluded.original_low, original_close=excluded.original_close,
+                    adjustment_factor=excluded.adjustment_factor, cash_dividend=excluded.cash_dividend,
+                    split_ratio=excluded.split_ratio""", adjustments)
             conn.execute(
                 """
                 INSERT INTO market_sync_jobs (
@@ -213,8 +291,67 @@ class MarketDataService:
                     dumps(list(job.failures)),
                 ),
             )
-        self.quality_report(job.id, market, start, end)
+        self.quality_report(job.id, market, start, end, symbols=requested)
         return job
+
+    def _consistent_sources(self, provider, bars, requested, market, end, timeframe, reasons=None):
+        if reasons is None:
+            reasons = {}
+        refresh_source = getattr(provider, 'refetch_selected', None)
+        action_symbols = {
+            bar.symbol for bar in bars if isinstance(bar, ProviderBar) and bar.adjustment
+            and (bar.adjustment.cash_dividend or bar.adjustment.split_ratio)
+        }
+        inspected = list({bar.symbol for bar in bars}) if refresh_source else list(action_symbols)
+        if not inspected:
+            return bars
+        refresh_source = refresh_source or (
+            lambda symbol, market, start, end, timeframe: provider.sync_bars([symbol], market, start, end, timeframe)
+        )
+        placeholders = ','.join('?' for _ in inspected)
+        with self.store.connection() as conn:
+            cached = conn.execute(f'''SELECT symbol,session,source FROM market_bars
+                WHERE market=? AND symbol IN ({placeholders})''', (market.value, *inspected)).fetchall()
+        history = {}
+        for row in cached:
+            history.setdefault(row['symbol'], []).append(row)
+        grouped = {}
+        for bar in bars:
+            grouped.setdefault(bar.symbol, []).append(bar)
+        result = []
+        for symbol, received in grouped.items():
+            old = history.get(symbol, [])
+            incoming_sources = {bar.source for bar in received}
+            # 长桥新日线不直接返回公司行动；增量写入前对齐整段前复权行情。
+            longbridge_refresh = any(
+                isinstance(bar, ProviderBar) and bar.source == 'longbridge' for bar in received
+            )
+            if old and (symbol in action_symbols or longbridge_refresh
+                        or {row['source'] for row in old} != incoming_sources):
+                # 公司行动或换源时对齐整段行情，覆盖齐全后才在同一事务更新。
+                dates = {date.fromisoformat(row['session']) for row in old}
+                incoming = {bar.session for bar in received}
+                if dates.issubset(incoming) and len(incoming_sources) == 1:
+                    result.extend(received)
+                    continue
+                required_dates = dates | incoming
+                required = getattr(provider, 'required_session', None)
+                if required is not None:
+                    required_dates.add(required)
+                options = {'required_dates': required_dates} if isinstance(provider, FailoverProvider) else {}
+                try:
+                    replacement = refresh_source(symbol, market,
+                        min(required_dates), max(end, max(required_dates)), timeframe, **options)
+                except Exception:
+                    reasons[symbol] = '历史回取失败'
+                    continue
+                if (not required_dates.issubset({bar.session for bar in replacement})
+                        or len({bar.source for bar in replacement}) != 1):
+                    reasons[symbol] = provider_failure(provider, symbol) or '历史覆盖不完整'
+                    continue
+                received = replacement
+            result.extend(received)
+        return result
 
     def incremental_sync(
         self,
@@ -223,10 +360,30 @@ class MarketDataService:
         market: Market,
         end: date,
         timeframe: str = "1d",
+        *,
+        before_write: Callable[[Any], None] | None = None,
     ) -> SyncJob:
-        latest = self.latest_session(market, symbols)
-        start = latest + timedelta(days=1) if latest else end - timedelta(days=365 * 5)
-        return self.sync_bars(provider, symbols, market, start, end, timeframe)
+        requested = list(dict.fromkeys(symbols))
+        latest: dict[str, date] = {}
+        with self.store.connection() as conn:
+            for offset in range(0, len(requested), 500):
+                chunk = requested[offset:offset + 500]
+                placeholders = ','.join('?' for _ in chunk)
+                rows = conn.execute(f'''SELECT symbol, MAX(session) AS latest_session
+                    FROM market_bars WHERE market=? AND symbol IN ({placeholders}) AND session<=?
+                    GROUP BY symbol''', (market.value, *chunk, end.isoformat())).fetchall()
+                latest.update({row['symbol']: date.fromisoformat(row['latest_session']) for row in rows})
+        starts = {symbol: latest[symbol] + timedelta(days=1) if symbol in latest
+                  else end - timedelta(days=365 * 5) for symbol in requested}
+        if market in {Market.US, Market.CN}:
+            for symbol in requested:
+                if symbol in latest:
+                    span = (end - starts[symbol]).days
+                    if 0 <= span <= 1 and all((starts[symbol] + timedelta(days=offset)).weekday() >= 5
+                                              for offset in range(span + 1)):
+                        starts[symbol] = end + timedelta(days=1)
+        start = min(starts.values(), default=end)
+        return self.sync_bars(provider, requested, market, start, end, timeframe, starts_by_symbol=starts, before_write=before_write)
 
     def latest_session(self, market: Market, symbols: list[str]) -> date | None:
         if not symbols:
@@ -276,18 +433,48 @@ class MarketDataService:
                 rows.extend(chunk_rows)
         return [_bar_from_row(row) for row in rows]
 
+    def list_recent_bars(
+        self, market: Market, symbols: list[str], end: date, limit: int
+    ) -> list[MarketBar]:
+        """按股票读取最近的必要窗口，利用主键索引避免传输全历史。"""
+        if limit < 1:
+            raise ValueError("日线窗口必须为正数")
+        rows = []
+        with self.store.connection() as conn:
+            for offset in range(0, len(symbols), 500):
+                chunk = symbols[offset:offset + 500]
+                values = ",".join("(?)" for _ in chunk)
+                rows.extend(conn.execute(
+                    f"""SELECT b.* FROM (VALUES {values}) AS requested(symbol)
+                    CROSS JOIN LATERAL (
+                        SELECT symbol, market, session, open, high, low, close, volume,
+                               amount, adjusted, suspended, limit_up, limit_down, source
+                        FROM market_bars
+                        WHERE market=? AND symbol=requested.symbol AND session<=?
+                        ORDER BY session DESC LIMIT ?
+                    ) b ORDER BY b.symbol, b.session""",
+                    (*chunk, market.value, end.isoformat(), limit),
+                ).fetchall())
+        return [_bar_from_row(row) for row in rows]
+
     def quality_report(
-        self, sync_job_id: str, market: Market, start: date, end: date
+        self, sync_job_id: str, market: Market, start: date, end: date,
+        *, symbols: list[str] | None = None,
     ) -> QualitySummary:
+        symbol_filter = ''
+        parameters = [market.value, start.isoformat(), end.isoformat()]
+        if symbols is not None:
+            symbol_filter = (' AND symbol IN (' + ','.join('?' for _ in symbols) + ')') if symbols else ' AND FALSE'
+            parameters.extend(symbols)
         with self.store.connection() as conn:
             rows = conn.execute(
-                """
+                f"""
                 SELECT symbol, market, session, open, high, low, close, volume,
                        amount, adjusted, suspended, limit_up, limit_down, source
                 FROM market_bars
-                WHERE market = ? AND session >= ? AND session <= ?
+                WHERE market = ? AND session >= ? AND session <= ?{symbol_filter}
                 """,
-                (market.value, start.isoformat(), end.isoformat()),
+                tuple(parameters),
             ).fetchall()
         bars = [_bar_from_row(row) for row in rows]
         summary = QualitySummary(
@@ -325,6 +512,23 @@ class MarketDataService:
             )
         return summary
 
+    def list_sync_job_summaries(self, limit: int = 50) -> list[dict]:
+        with self.store.connection() as conn:
+            rows = conn.execute("""
+                SELECT id, market, provider, status, total_symbols, success_symbols,
+                       failed_symbols, coverage, started_at, finished_at,
+                       concat_ws(', ', failures::json ->> 0, failures::json ->> 1,
+                           failures::json ->> 2, failures::json ->> 3, failures::json ->> 4) AS failure_preview
+                FROM market_sync_jobs ORDER BY started_at DESC, id DESC LIMIT ?
+            """, (limit,)).fetchall()
+        items = [dict(row) for row in rows]
+        for item in items:
+            preview = item.pop("failure_preview")
+            item["message"] = f"{item['success_symbols']}/{item['total_symbols']} symbols synced"
+            if item["failed_symbols"]:
+                item["message"] += f"; failures: {preview}" + ("..." if item["failed_symbols"] > 5 else "")
+        return items
+
     def list_sync_jobs(self) -> list[SyncJob]:
         with self.store.connection() as conn:
             rows = conn.execute(
@@ -332,7 +536,7 @@ class MarketDataService:
                 SELECT id, market, provider, status, total_symbols, success_symbols,
                        failed_symbols, coverage, failures, started_at, finished_at
                 FROM market_sync_jobs
-                ORDER BY started_at DESC, rowid DESC
+                ORDER BY started_at DESC
                 """
             ).fetchall()
         return [

@@ -1,0 +1,8 @@
+# 叠加在现有五份 Compose 配置之后，不改动行情代理和数据库。
+services:
+  backend:
+    image: evoquant-backend:20261226-lifecycle-01
+    environment:
+      EVOQUANT_US_LIFECYCLE: "1"
+  frontend:
+    image: evoquant-frontend:20261226-lifecycle-01

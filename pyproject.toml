@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "stock-quantification"
 version = "0.2.0"
-description = "EvoQuant: multi-market quant research and paper-trading platform."
+description = "EvoQuant: individual stock analysis and strategy screening platform."
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.111",
@@ -14,17 +14,19 @@ dependencies = [
     "psycopg2-binary>=2.9",
     "requests>=2.32",
     "yfinance>=0.2",
+    "curl-cffi>=0.7",
+    "cryptography>=43",
     "baostock>=0.9.3",
     "pandas>=2.2",
+    "xlrd>=2.0.2",
+    "lxml>=4.9",
+    "exchange-calendars>=4.12,<5",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.2",
     "httpx>=0.27",
-]
-ops = [
-    "paramiko>=3.5",
 ]
 
 [project.scripts]
@@ -37,5 +39,5 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 testpaths = ["tests"]

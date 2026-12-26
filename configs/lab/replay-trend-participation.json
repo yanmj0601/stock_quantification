@@ -1,0 +1,86 @@
+{
+  "ticket": {
+    "id": "repeat-trend-participation-10",
+    "track": "timing",
+    "objective": "跨 1430 只美股共用一套通用模型。10 轮自主创新，重点提高上涨参与率、减少清仓卖飞并控制回撤。对照 States 87 的上涨捕获率 65.60%、清仓五日卖飞率 24.72%、汇总最大回撤 23.43%、年化 7.00%。争取前三项同时改善且年化超过基线至少 0.2 个百分点。趋势未破坏时允许长期持有，探索独立新指标、形态和动态加减仓。不要靠高仓常驻、几乎不清仓或频繁微调美化指标。至少尝试多类不同交易机制，不只微调周期。每轮读取上轮训练结果，提出可证伪假设及一条新公式，分析师记录本轮实际结果和下一步。只使用因果公式，单边 0.15% 成本，首仓价下跌 18% 强制退出，次开成交。禁止个股特调、未来行情或验证股。公式须简洁，180 个 AST 节点以内，逻辑条件比较均用括号包裹。不得用 recovery 或 staged 等协议标识作为算子。",
+    "title": "复验 · 趋势上涨参与和卖飞控制 · 十轮自主研究",
+    "budget": 10,
+    "patience": 10,
+    "slot": "model",
+    "max_drawdown": 0.3,
+    "hard_stop": 0.18,
+    "min_improvement": 0.002
+  },
+  "proposals": [
+    {
+      "hypothesis": "12日均线不低于63日均线时满仓，仅在个股5日线低于21日线且SPY的5日线低于63日线时降至55%。中期转弱后，个股5日线不低于21日线则恢复至80%，否则持40%，若近15日内曾在中期弱势下收回5日线则清仓。预期保留反弹收益并减少清仓卖飞，若回撤扩大或年化未达7.2%则不支持该假设。",
+      "formula": "where((mean(close,12) >= mean(close,63)), where((mean(spy,5) < mean(spy,63)) & (mean(close,5) < mean(close,21)), 0.55, 1), where((mean(close,5) >= mean(close,21)), 0.8, where((max((mean(close,12) < mean(close,63)) & (close >= mean(close,5)), 15) > 0), 0, 0.4)))",
+      "rebalance": 10,
+      "max_positions": 12,
+      "overlay": false
+    },
+    {
+      "hypothesis": "近12日若曾有3日均价达到75日线的98%则参与，否则退出。参与时SPY的3日均价较42日最高收盘回落超过5%则持四成，其余满仓。预计减少来回交易并提高上涨捕获，检查回撤能否低于23.43%。",
+      "formula": "where((max(mean(close,3) / mean(close,75),12) >= 0.98), where((mean(spy,3) < 0.95 * max(spy,42)), 0.4, 1), 0)",
+      "rebalance": 10,
+      "max_positions": 12,
+      "overlay": false
+    },
+    {
+      "hypothesis": "8日均价达到63日线的96%，或相对SPY价格的8日均值不低于63日均值时参与。SPY的5日线低于63日线的97%且个股8日线低于63日线时参与仓位减半，否则满仓。预期双弱才退出可提升捕获并减少卖飞。",
+      "formula": "where((mean(close,8) >= 0.96 * mean(close,63)) | (mean(close / spy,8) >= mean(close / spy,63)), where((mean(spy,5) < 0.97 * mean(spy,63)) & (mean(close,8) < mean(close,63)), 0.5, 1), 0)",
+      "rebalance": 10,
+      "max_positions": 12,
+      "overlay": false
+    },
+    {
+      "hypothesis": "维持第3轮相对强度与半仓条件，绝对强度改为8日线相对63日线跌幅不超过2.4倍40日收益率标准差。若固定距离过早清掉高波动股票，波动调整应降低卖飞并提高上涨捕获。",
+      "formula": "where((mean(close,8) >= (1 - 2.4 * std(close / lag(close,1),40)) * mean(close,63)) | (mean(close / spy,8) >= mean(close / spy,63)), where((mean(spy,5) < 0.97 * mean(spy,63)) & (mean(close,8) < mean(close,63)), 0.5, 1), 0)",
+      "rebalance": 10,
+      "max_positions": 12,
+      "overlay": false
+    },
+    {
+      "hypothesis": "个股绝对与相对强度均未达第4轮标准且收盘回到4日线或以上时，触发连续8个信号日空仓。其余时间大盘与个股同步偏弱时持25%，否则满仓。预计反弹退出可降低卖飞，减仓可压低回撤。",
+      "formula": "where((max((mean(close,8) < (1 - 2.4 * std(close / lag(close,1),40)) * mean(close,63)) & (mean(close / spy,8) < mean(close / spy,63)) & (close >= mean(close,4)),8) > 0), 0, where((mean(spy,5) < 0.97 * mean(spy,63)) & (mean(close,8) < mean(close,63)), 0.25, 1))",
+      "rebalance": 10,
+      "max_positions": 12,
+      "overlay": false
+    },
+    {
+      "hypothesis": "60日收益波动超过3.5%时要求8日线高于63日线，否则沿用第4轮波动带或相对强度入场。大盘与个股均弱则持半仓。预计高波动股票更严格的趋势要求可降低卖飞与回撤，代价是错过部分反弹。",
+      "formula": "where(where((std(close / lag(close,1),60) > 0.035), (mean(close,8) > mean(close,63)), (mean(close,8) >= (1 - 2.4 * std(close / lag(close,1),40)) * mean(close,63)) | (mean(close / spy,8) >= mean(close / spy,63))), where((mean(spy,5) < 0.97 * mean(spy,63)) & (mean(close,8) < mean(close,63)), 0.5, 1), 0)",
+      "rebalance": 10,
+      "max_positions": 12,
+      "overlay": false
+    },
+    {
+      "hypothesis": "60日波动率低于2%时快趋势和相对强度均看4日与36日均线，任一不弱则参与。其余股票看8日与63日均线，允许绝对趋势回落3倍40日波动率。大盘和个股转弱时参与仓位降至35%。预期扩大高波动时的趋势容忍度可恢复捕获。",
+      "formula": "where(where((std(close / lag(close,1),60) < 0.02), (mean(close,4) >= mean(close,36)) | (mean(close / spy,4) >= mean(close / spy,36)), (mean(close,8) >= (1 - 3 * std(close / lag(close,1),40)) * mean(close,63)) | (mean(close / spy,8) >= mean(close / spy,63))), where((mean(spy,5) < 0.97 * mean(spy,63)) & (mean(close,8) < mean(close,63)), 0.35, 1), 0)",
+      "rebalance": 10,
+      "max_positions": 12,
+      "overlay": false
+    },
+    {
+      "hypothesis": "沿用第7轮分层，低波动时改看6日与45日均线。SPY的5日线低于63日线的97%或2日均价较近15日最高收盘跌超6%时，个股8日线低于63日线则只持35%。预期急跌预警降低回撤，延长观察降低换手。",
+      "formula": "where(where((std(close / lag(close,1),60) < 0.02), (mean(close,6) >= mean(close,45)) | (mean(close / spy,6) >= mean(close / spy,45)), (mean(close,8) >= (1 - 3 * std(close / lag(close,1),40)) * mean(close,63)) | (mean(close / spy,8) >= mean(close / spy,63))), where(((mean(spy,5) < 0.97 * mean(spy,63)) | (mean(spy,2) < 0.94 * max(spy,15))) & (mean(close,8) < mean(close,63)), 0.35, 1), 0)",
+      "rebalance": 10,
+      "max_positions": 12,
+      "overlay": false
+    },
+    {
+      "hypothesis": "低波动时改用5日与40日趋势，其他参与条件同第7轮。若已滞后VIX超过25或SPY的5日线低于63日线的98%，且个股5日线低于21日线，参与仓位降至40%。预期更早防御和更快恢复能使回撤低于对照。",
+      "formula": "where(where((std(close / lag(close,1),60) < 0.02), (mean(close,5) >= mean(close,40)) | (mean(close / spy,5) >= mean(close / spy,40)), (mean(close,8) >= (1 - 3 * std(close / lag(close,1),40)) * mean(close,63)) | (mean(close / spy,8) >= mean(close / spy,63))), where(((vix > 25) | (mean(spy,5) < 0.98 * mean(spy,63))) & (mean(close,5) < mean(close,21)), 0.4, 1), 0)",
+      "rebalance": 10,
+      "max_positions": 12,
+      "overlay": false
+    },
+    {
+      "hypothesis": "在第7轮基础上，若QQQ的8日线低于84日线的96%，即使SPY未触发也对8日线低于63日线的参与股票降至35%。预期科技股先行走弱时减少风险，检验回撤能否低于23.43%且上涨捕获超过65.60%。",
+      "formula": "where(where((std(close / lag(close,1),60) < 0.02), (mean(close,4) >= mean(close,36)) | (mean(close / spy,4) >= mean(close / spy,36)), (mean(close,8) >= (1 - 3 * std(close / lag(close,1),40)) * mean(close,63)) | (mean(close / spy,8) >= mean(close / spy,63))), where(((mean(spy,5) < 0.97 * mean(spy,63)) | (mean(qqq,8) < 0.96 * mean(qqq,84))) & (mean(close,8) < mean(close,63)), 0.35, 1), 0)",
+      "rebalance": 10,
+      "max_positions": 12,
+      "overlay": false
+    }
+  ]
+}

@@ -1,0 +1,137 @@
+{
+  "ticket": {
+    "id": "repeat-l3-fast-defense-30",
+    "track": "timing",
+    "objective": "单股急跌防守与回调持有。从起点 R18 的分级恢复出发，结合前批 R29 的四日破位确认（将退出分支 max(mean(close,5)/mean(close,63),2) 的窗口换成 4）。首轮在此基础上加入市场和个股同步快速恶化时的提前防守，避免照抄旧版。优先区分普通回调与急跌，检验急跌时能否更早减仓或暂停恐慌试仓、压力消退后及时恢复参与。可自主创新与消融，比较急跌速度、持续性、反弹修复、绝对与相对转弱等依据。尽量保留正常趋势持有和分级回补，不设固定持有期限，不按个股或特定日期调参。避免过度交易与长期低仓，单一公式限180个语法树节点，必要时简化条件。预设防守专项沿用 B9 界线：V2 通过且汇总回撤≤20.98307%、单股回撤中位≤53.04201%、五日清仓卖飞率<26.26737%、全部卖出20日净损失<0.616647基点/股日（均按未舍入值核验）。争取同时守住起点扣费年化和整体上涨捕获。V2 准入、选优和锁定不变。每轮说明机制改变、预期作用或风险，事后统计只能用于复盘。",
+    "title": "复验 · 单股急跌防守与回调持有 30 轮",
+    "budget": 30,
+    "patience": 30,
+    "slot": "model",
+    "max_drawdown": 0.2175034438914576,
+    "hard_stop": 0.18,
+    "min_improvement": 0.002,
+    "evaluation": "v2"
+  },
+  "proposals": [
+    {
+      "hypothesis": "退出改为四日破位确认，三日内大盘跌超4%且个股跌超8%时优先清仓，取消破位后恐慌试仓，保留分级恢复，检验能否降低急跌回撤并减少普通回调卖飞。",
+      "formula": "where((spy<0.96*lag(spy,3))&(close<0.92*lag(close,3)),0,where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(mean(spy,5)/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96),0.25,0)))"
+    },
+    {
+      "hypothesis": "个股收盘跌破此前十日最低价时提前启用市场压力防守，保留四日破位确认、恐慌试仓和分级恢复，减少急跌损失及普通回调卖飞。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<lag(min(low,10),1)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(spy/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(vix,3)>1.35*mean(vix,21)),0.25,0))"
+    },
+    {
+      "hypothesis": "融合十日新低预警与五日平滑恢复，个股破位且市场承压时提前减仓，保留四日退出确认和市场深跌试仓，减少普通回调卖飞。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<lag(min(low,10),1)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(mean(spy,5)/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,5)<0.97*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "去掉十日新低提前减仓判断，保留四日破位确认与分级恢复，检验短期破位预警是否造成趋势卖飞和额外换手，以及取消后能否维持回撤控制。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(mean(spy,5)/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,5)<0.97*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "以连续三日平均日内跌幅识别持续抛压，市场承压时提前减仓，保留四日破位确认和分级恢复，减少普通回调卖飞。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(mean(close/open,3)<0.98),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(spy,5)<0.97*mean(spy,63)),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,5)<0.97*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "取消市场压力消退后的五日过渡仓位，保留十日新低预警和四日破位确认，检验延迟回补是否造成趋势卖飞，以及直接恢复满仓能否改善上涨捕获。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where(((mean(close,8)<mean(close,63))|(close<lag(min(low,10),1)))&(mean(spy,5)<0.97*mean(spy,63)),0.5,1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,5)<0.97*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "仅将恐慌试仓改为大盘深跌且个股收盘止跌后恢复四分之一仓，保留十日新低预警和分级恢复，降低连续急跌损失并减少反弹卖飞。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<lag(min(low,10),1)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(spy/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|((mean(spy,5)<0.97*mean(spy,63))&(close>=lag(close,1))),0.25,0))"
+    },
+    {
+      "hypothesis": "仅在收盘跌穿此前十日最低价3%且市场承压时提前防守，结合五日平滑分级恢复与四日破位确认，减少普通回调误卖并控制急跌回撤。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<0.97*lag(min(low,10),1)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(mean(spy,5)/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,5)<0.97*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "以个股三日相对大盘跌幅超过7%识别异常抛压，市场承压时提前减仓，保留四日破位确认与分级恢复，减少同步回调误卖并控制弱股急跌损失。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close/spy<0.93*lag(close/spy,3)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(mean(spy,5)/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,5)<0.97*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "以两日平均收盘跌破此前十日最低价确认持续急跌，结合市场五日平滑分级恢复与四日退出确认，过滤单日假破位，减少趋势误卖并控制回撤。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(mean(close,2)<lag(min(low,10),2)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(mean(spy,5)/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,5)<0.97*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "仅将父版恐慌试仓改为大盘五日均线深跌后八日内保留四分之一仓，减少波动率信号反复触发造成的清仓卖飞，保留十日破位预警与分级恢复。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<lag(min(low,10),1)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(spy/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(min(mean(spy,5)/mean(spy,63),8)<0.97),0.25,0))"
+    },
+    {
+      "hypothesis": "去掉父版恐慌试仓的个股单日止跌判断，仅凭大盘深跌保留四分之一仓，检验止跌确认是否因反复切换造成高换手和反弹卖飞，同时评估连续急跌风险。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<lag(min(low,10),1)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(spy/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,5)<0.97*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "仅将父版恐慌试仓改为大盘三日均线低于六十三日均线3%时保留四分之一仓，提前参与超跌修复，减少清仓卖飞，保留十日破位预警与分级恢复。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<lag(min(low,10),1)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(spy/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,3)<0.97*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "将父版恐慌试仓简化为大盘两日均线深跌即保留四分之一仓，检验个股止跌确认是否必要，争取降低换手与反弹卖飞，同时评估过早回补风险。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<lag(min(low,10),1)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(spy/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,2)<0.97*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "以两日跌幅超过个股二十日平均振幅识别异常急跌，市场承压时提前分级防守，保留四日破位确认和大盘深跌试仓，减少普通回调误卖。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<lag(close,2)-mean(high-low,20)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(spy/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,3)<0.97*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "仅将父版恐慌试仓改为大盘四日均线低于六十三日均线3%时保留四分之一仓，平滑短期波动，减少反复清仓与反弹卖飞，保留破位防守和分级恢复。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<lag(min(low,10),1)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(spy/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,4)<0.97*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "融合十日破位预警与五日平滑分级恢复，以大盘三日均线深跌触发试仓，保留四日退出确认，争取降低急跌回撤和换手并及时参与反弹。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<lag(min(low,10),1)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(mean(spy,5)/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,3)<0.97*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "将恐慌试仓简化为沿用分级恢复的近五日市场深跌信号，检验个股单日止跌确认是否必要，争取降低换手与反弹卖飞，同时评估持续急跌风险。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<lag(min(low,10),1)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(spy/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(min(spy/mean(spy,63),5)<0.97),0.25,0))"
+    },
+    {
+      "hypothesis": "仅将父版恐慌试仓改为近两日内大盘三日均线低于六十三日均线3%时保留四分之一仓，缓冲短暂反弹引发的反复清仓，兼顾上涨捕获与回撤控制。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<lag(min(low,10),1)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(spy/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(min(mean(spy,3)/mean(spy,63),2)<0.97),0.25,0))"
+    },
+    {
+      "hypothesis": "将恐慌试仓简化为大盘三日均线低于六十三日均线2.5%时保留四分之一仓，检验个股止跌确认是否必要，争取减少换手与反弹卖飞，同时控制提前试仓风险。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<lag(min(low,10),1)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(spy/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,3)<0.975*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "仅调整退出分支，将破位确认延至四日，恐慌试仓改由大盘三日均线深跌3%触发，保留父版分级恢复，争取减少反弹卖飞和急跌回撤。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(mean(spy,5)/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,3)<0.97*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "将恐慌试仓简化为大盘三日均线低于六十三日均线3.5%时保留四分之一仓，检验个股止跌确认是否必要，争取降低换手并限制持续急跌损失。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<lag(min(low,10),1)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(spy/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,3)<0.965*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "以成交量创十日新高且收盘跌破前日最低价识别放量抛售，市场承压时提前分级减仓，保留四日破位确认和深跌试仓，减少普通回调误卖。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|((close<lag(low,1))&(volume>=max(volume,10))),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(mean(spy,5)/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,3)<0.97*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "仅收紧父版恐慌试仓条件，大盘三日均线深跌3%且个股三日跌幅不超过10%时试仓，避免持续急跌中接盘，保留四日破位确认和分级恢复。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(mean(spy,5)/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|((mean(spy,3)<0.97*mean(spy,63))&(close>=0.90*lag(close,3))),0.25,0))"
+    },
+    {
+      "hypothesis": "将放量破位预警简化为个股单日跌幅超过5%，检验成交量确认是否必要，争取减少普通回调误卖并保留急跌防守、四日破位确认和分级恢复。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<0.95*lag(close,1)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(mean(spy,5)/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,3)<0.97*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "融合十日低点与急跌幅度，仅在收盘跌穿此前十日最低价5%时暂停恐慌试仓，保留四日破位确认和分级恢复，争取减少反弹卖飞与持续急跌损失。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(mean(spy,5)/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|((mean(spy,3)<0.97*mean(spy,63))&(close>=0.95*lag(min(low,10),1))),0.25,0))"
+    },
+    {
+      "hypothesis": "以三日前的十日最低价为基准，累计跌穿6%时暂停恐慌试仓，避免连续急跌中支撑位下移导致过早回补，保留四日破位确认与分级恢复。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(mean(spy,5)/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|((mean(spy,3)<0.97*mean(spy,63))&(close>=0.94*lag(min(low,10),3))),0.25,0))"
+    },
+    {
+      "hypothesis": "仅将父版恐慌试仓的三日绝对跌幅限制改为相对大盘跌幅不超过10%，允许同步急跌个股参与修复，防守异常弱势股，争取减少清仓卖飞与换手。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(mean(spy,5)/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|((mean(spy,3)<0.97*mean(spy,63))&(close/spy>=0.90*lag(close/spy,3))),0.25,0))"
+    },
+    {
+      "hypothesis": "将放量破位预警简化为收盘跌穿前日最低价5%，检验成交量确认是否必要，争取减少趋势误卖与换手，同时保留急跌防守和分级恢复。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<0.95*lag(low,1)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(mean(spy,5)/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,3)<0.97*mean(spy,63)),0.25,0))"
+    },
+    {
+      "hypothesis": "融合三日急跌与低点破位，收盘跌穿三日前最低价8%且市场承压时提前分级减仓，保留四日退出确认和深跌试仓，争取降低急跌回撤并减少反弹卖飞。",
+      "formula": "where((mean(close,10)>=0.96*mean(close,63))|(mean(close/spy,8)>=mean(close/spy,63)),where((mean(close,8)<mean(close,63))|(close<0.92*lag(low,3)),where((mean(spy,5)<0.97*mean(spy,63)),0.5,where((min(mean(spy,5)/mean(spy,63),5)<0.97),0.75,1)),1),where((max(mean(close,5)/mean(close,63),4)>=0.96)|(mean(spy,3)<0.97*mean(spy,63)),0.25,0))"
+    }
+  ]
+}

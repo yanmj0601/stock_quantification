@@ -1,0 +1,34 @@
+services:
+  backend:
+    dns: [223.5.5.5, 119.29.29.29]
+    env_file:
+      - 数据源凭据主密钥.env
+    image: evoquant-backend:${RELEASE_TAG:?设置发布版本}
+    environment:
+      EVOQUANT_ADMIN_PASSWORD: ${EVOQUANT_ADMIN_PASSWORD:-}
+      EVOQUANT_DB_URL: postgresql://${EVOQUANT_DB_USER:?设置项目数据库账号}@postgres-evoquant:5432/evoquant
+      PGPASSWORD: ${EVOQUANT_DB_PASSWORD:?设置项目数据库密码}
+    volumes:
+      - ${EVOQUANT_LAB_HOST_DIR:-/volume1/docker/agent-project-data/stock_quantification/lab}:/app/var/lab
+    networks: [evoquant]
+    restart: unless-stopped
+  frontend:
+    image: evoquant-frontend:${RELEASE_TAG:?设置发布版本}
+    ports: ["8080:80"]
+    depends_on: [backend]
+    networks:
+      evoquant:
+        aliases: [evoquant-frontend]
+    restart: unless-stopped
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: [public]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    networks: [evoquant]
+    restart: unless-stopped
+networks:
+  evoquant:
+    external: true
+    name: evoquant

@@ -59,15 +59,15 @@ class SchedulerService:
     def _ensure_defaults(self) -> None:
         now = utc_now().isoformat()
         defaults = [
-            (new_id("sched"), Market.CN.value, 1, "Asia/Shanghai", "15:30", now),
+            (new_id("sched"), Market.CN.value, 1, "Asia/Shanghai", "18:30", now),
             (new_id("sched"), Market.US.value, 1, "America/New_York", "16:30", now),
         ]
         with self.store.connection() as conn:
             for row in defaults:
-                exists = conn.execute(
-                    "SELECT 1 FROM schedule_configs WHERE market = ?", (row[1],)
+                existing = conn.execute(
+                    "SELECT timezone, run_time FROM schedule_configs WHERE market = ?", (row[1],)
                 ).fetchone()
-                if exists is None:
+                if existing is None:
                     conn.execute(
                         """
                         INSERT INTO schedule_configs (
@@ -76,4 +76,12 @@ class SchedulerService:
                         VALUES (?, ?, ?, ?, ?, ?)
                         """,
                         row,
+                    )
+                elif (row[1] == Market.CN.value and existing["timezone"] == row[3]
+                      and existing["run_time"] == "15:30"):
+                    # 老默认排程会在数据发布前耗尽重试。条件更新保留启停状态及并发修改。
+                    conn.execute(
+                        """UPDATE schedule_configs SET run_time=?, updated_at=?
+                           WHERE market=? AND timezone=? AND run_time='15:30'""",
+                        (row[4], now, row[1], row[3]),
                     )

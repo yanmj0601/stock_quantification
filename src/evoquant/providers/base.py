@@ -22,6 +22,14 @@ class ProviderInstrument:
 
 
 @dataclass(frozen=True)
+class PriceAdjustment:
+    original_ohlc: tuple[float, float, float, float]
+    factor: float
+    cash_dividend: float = 0
+    split_ratio: float = 0
+
+
+@dataclass(frozen=True)
 class ProviderBar:
     symbol: str
     market: Market
@@ -37,6 +45,7 @@ class ProviderBar:
     limit_up: bool
     limit_down: bool
     source: str
+    adjustment: PriceAdjustment | None = None
 
 
 class MarketDataProvider(Protocol):

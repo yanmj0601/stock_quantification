@@ -5,9 +5,36 @@ from types import SimpleNamespace
 import pytest
 
 from evoquant.domain import Market
-from evoquant.providers.csv import CsvMarketDataProvider
 from evoquant.providers.tiingo import TiingoProvider
 from evoquant.providers.yahoo import YahooFinanceProvider
+
+
+def test_yahoo_proxy_session_is_reused_and_concurrency_is_bounded(monkeypatch):
+    pd = pytest.importorskip('pandas')
+    calls, sessions = [], []
+    def session_factory(**kwargs):
+        session = object()
+        sessions.append((kwargs, session))
+        return session
+    monkeypatch.setenv('EVOQUANT_US_PROXY', 'socks5h://host.docker.internal:1082')
+    monkeypatch.setitem(sys.modules, 'yfinance', SimpleNamespace(download=lambda **kwargs: calls.append(kwargs) or pd.DataFrame()))
+    provider = YahooFinanceProvider(session_factory=session_factory)
+    for _ in range(2):
+        provider.sync_bars(['AAPL'], Market.US, date(2026, 1, 1), date(2026, 1, 3))
+    assert len(sessions) == 1
+    assert sessions[0][0] == {'impersonate': 'chrome', 'proxy': 'socks5h://host.docker.internal:1082'}
+    assert all(call['session'] is sessions[0][1] and call['threads'] == 4 for call in calls)
+
+
+def test_yahoo_cn_maps_exchange_suffix_and_keeps_internal_symbol(monkeypatch):
+    pd = pytest.importorskip('pandas'); calls = []
+    columns = pd.MultiIndex.from_product([['600519.SS', '000001.SZ'], ['Open','High','Low','Close','Adj Close','Volume']])
+    frame = pd.DataFrame([[100,105,99,104,103,1000]*2], index=pd.to_datetime(['2026-01-02']), columns=columns)
+    monkeypatch.setitem(sys.modules, 'yfinance', SimpleNamespace(download=lambda **kwargs: calls.append(kwargs) or frame))
+    rows = YahooFinanceProvider().sync_bars(['600519','000001'], Market.CN, date(2026,1,1), date(2026,1,3))
+    assert calls[0]['tickers'] == '600519.SS 000001.SZ'
+    assert {row.symbol for row in rows} == {'600519','000001'}
+    assert all(row.market is Market.CN and row.adjusted for row in rows)
 from evoquant.services.instruments import InstrumentMaster, InstrumentRecord
 from evoquant.storage import PostgreSQLStore
 
@@ -38,32 +65,6 @@ def test_instrument_master_upserts_and_prefers_chinese_name(tmp_path):
     assert len(listed) == 1
     assert listed[0].symbol == "AAPL"
     assert listed[0].name_zh == "苹果公司"
-
-
-def test_csv_market_data_provider_reads_instruments_and_bars(tmp_path):
-    instruments = tmp_path / "instruments.csv"
-    bars = tmp_path / "bars.csv"
-    instruments.write_text(
-        "symbol,market,name,name_zh,exchange,currency,sector,index_membership,tradable,lot_size\n"
-        "AAPL,US,Apple Inc.,苹果公司,NASDAQ,USD,Technology,SP500,true,1\n",
-        encoding="utf-8",
-    )
-    bars.write_text(
-        "symbol,market,date,open,high,low,close,volume,amount,adjusted,suspended,limit_up,limit_down\n"
-        "AAPL,US,2026-01-02,100,105,99,104,1000000,104000000,true,false,false,false\n",
-        encoding="utf-8",
-    )
-
-    provider = CsvMarketDataProvider(instruments_path=instruments, bars_path=bars)
-
-    loaded_instruments = provider.sync_instruments("SP500")
-    loaded_bars = provider.sync_bars(
-        ["AAPL"], Market.US, date(2026, 1, 1), date(2026, 1, 31)
-    )
-
-    assert loaded_instruments[0].name_zh == "苹果公司"
-    assert loaded_bars[0].close == 104.0
-    assert loaded_bars[0].amount == 104000000.0
 
 
 def test_tiingo_provider_reads_adjusted_daily_bars(monkeypatch):
@@ -259,3 +260,30 @@ def test_yahoo_provider_fetches_sp500_html_with_http_client(monkeypatch):
     assert "User-Agent" in calls[0]["headers"]
     assert instruments[0].symbol == "BRK-B"
     assert instruments[0].name == "Berkshire Hathaway"
+
+
+def test_yahoo_uses_same_adjustment_for_all_ohlc(monkeypatch):
+    import pandas as pd
+    columns = pd.MultiIndex.from_product([['AAPL'], ['Open', 'High', 'Low', 'Close', 'Adj Close', 'Volume']])
+    frame = pd.DataFrame([[100, 110, 90, 100, 50, 1000]], index=pd.to_datetime(['2026-01-02']), columns=columns)
+    monkeypatch.setitem(sys.modules, 'yfinance', SimpleNamespace(download=lambda **kwargs: frame))
+    bar = YahooFinanceProvider().sync_bars(['AAPL'], Market.US, date(2026,1,1), date(2026,1,3))[0]
+    assert (bar.open, bar.high, bar.low, bar.close) == (50, 55, 45, 50)
+    assert bar.source == 'yfinance:ohlc-v2'
+
+
+def test_tiingo_backup_keeps_successes_when_one_symbol_fails(monkeypatch):
+    import requests
+    calls=[]
+    class Response:
+        def raise_for_status(self): pass
+        def json(self):
+            return [{'date':'2026-01-02','adjOpen':10,'adjHigh':11,'adjLow':9,'adjClose':10,'adjVolume':100}]
+    def get(url,**kwargs):
+        calls.append(url)
+        if '/bad/' in url: raise requests.Timeout()
+        return Response()
+    monkeypatch.setattr(requests,'get',get)
+    bars=TiingoProvider(api_key='test').sync_bars(['AAA','BAD','BBB'],Market.US,date(2026,1,1),date(2026,1,5))
+    assert [bar.symbol for bar in bars]==['AAA','BBB']
+    assert len(calls)==3

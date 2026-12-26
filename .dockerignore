@@ -1,0 +1,23 @@
+.git
+.venv
+.uv-cache
+.pytest_cache
+__pycache__
+.env
+artifacts
+var
+scratch
+docs
+frontend/node_modules
+frontend/dist
+
+.auth-admin-password
+
+# 本地研究、备份与构建产物不进镜像上下文。
+.local-*
+.cache
+.superpowers
+frontend/var
+**/*.egg-info
+**/*.env
+**/.env*

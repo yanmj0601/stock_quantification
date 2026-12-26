@@ -1,0 +1,24 @@
+[
+  {
+    "market": "US",
+    "currency": "USD",
+    "symbol": "PCRX",
+    "issuer": "Pacira BioSciences, Inc.",
+    "last_quote_on": "2026-11-13",
+    "effective_on": "2026-11-17",
+    "known_on": "2026-11-17",
+    "cash_per_share": 36.50,
+    "source": "https://www.nasdaqtrader.com/TraderNews.aspx?id=eca2026-809"
+  },
+  {
+    "market": "US",
+    "currency": "USD",
+    "symbol": "HZO",
+    "issuer": "MarineMax, Inc.",
+    "last_quote_on": "2026-11-30",
+    "effective_on": "2026-12-01",
+    "known_on": "2026-12-01",
+    "cash_per_share": 53.00,
+    "source": "https://www.sec.gov/Archives/edgar/data/1057060/000119312526483675/d194454d8k.htm"
+  }
+]

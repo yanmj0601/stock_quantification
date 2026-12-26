@@ -1,0 +1,18 @@
+{
+  "id": "portfolio-l3-pilot",
+  "objective": "在同一美股固定训练池内，研究能否通过主动选股、权重分配、持仓保留及退出、市场仓位和回撤恢复提高扣费后超额，并控制最大回撤和水下时长。重视同条件选股增量、不同分段和双倍费用。保持6至15只的持股上限。每轮围绕调度指定风格提出一个可以被回测推翻的假设，优先改变一个机制，说明原因。使用独立资金账户，可选择冻结的 States 87 新仓过滤。避免仅压低仓位，避免通过极端频繁交易或重复公式刷分。不引用验证股、未来数据或其他组结果。历史成员与行业不全，只作诊断。",
+  "budget": 10,
+  "max_drawdown": 0.30,
+  "min_improvement": 0.002,
+  "seed": {
+    "formula": "lag(close, 5) / lag(close, 60) - 1",
+    "rebalance": 20,
+    "max_positions": 12,
+    "overlay": false,
+    "retain": 0,
+    "market": "standard",
+    "allocation": "equal",
+    "defense": "standard",
+    "exit_formula": null
+  }
+}

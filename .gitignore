@@ -1,5 +1,7 @@
 .DS_Store
 .env
+/deploy/数据源凭据主密钥.env
+docs/NAS本地登录信息.md
 .venv/
 venv/
 env/
@@ -20,3 +22,7 @@ uv.lock
 # Runtime state and generated research artifacts.
 var/
 artifacts/
+
+.auth-admin-password
+
+.local-strategy-preview/

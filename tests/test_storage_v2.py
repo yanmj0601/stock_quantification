@@ -22,7 +22,6 @@ def test_v2_tables_are_initialized(tmp_path):
         "market_quality_reports",
         "signal_scans",
         "signal_results",
-        "paper_order_drafts",
         "schedule_configs",
     }.issubset(table_names)
 

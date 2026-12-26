@@ -1,0 +1,23 @@
+{
+  "ticket": {
+    "id": "repeat-codex-selection",
+    "track": "portfolio",
+    "objective": "仅用截至当日最近 60 个交易日的价量，研究扣除交易摩擦后能否通过稳定的强势排序降低组合换手，不改变调仓日和资金约束。缺历史行业时只做固定股票池诊断。",
+    "title": "复验 · 自主选股研究 · 降低换手",
+    "budget": 1,
+    "patience": 4,
+    "slot": "rank",
+    "max_drawdown": 0.3,
+    "hard_stop": 0.18,
+    "min_improvement": 0.002
+  },
+  "proposals": [
+    {
+      "hypothesis": "在固定股票池、调仓日及资金约束下，对20日和50日动量进行10日平滑，并以近期波动率惩罚不稳定的强势股，相比原排序可降低组合换手率，且扣费后年化收益提高至少0.2个百分点，最大回撤不超过30%。",
+      "formula": "mean((0.35*(close/(lag(close,20)+0.000001)-1)+0.65*(close/(lag(close,50)+0.000001)-1))/(1+12*std(close/(lag(close,1)+0.000001)-1,20)),10)",
+      "rebalance": 10,
+      "max_positions": 12,
+      "overlay": false
+    }
+  ]
+}

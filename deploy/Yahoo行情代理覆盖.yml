@@ -1,0 +1,32 @@
+services:
+  yahoo-proxy:
+    image: evoquant-yahoo-proxy:20261226-01
+    restart: unless-stopped
+    command: ["-d", "/etc/mihomo"]
+    user: "${EVOQUANT_YAHOO_PROXY_USER:-10001:10001}"
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    logging:
+      driver: "none"
+    networks:
+      - yahoo_quotes
+    volumes:
+      - ./yahoo-proxy:/etc/mihomo
+      - ${EVOQUANT_YAHOO_PROVIDER_DIR:?设置行情节点目录}:/etc/mihomo/providers:ro
+    healthcheck:
+      test: ["CMD-SHELL", "test -r /etc/mihomo/config.yaml && grep -q ':1ED2 .* 0A ' /proc/net/tcp*"]
+      interval: 15s
+      timeout: 4s
+      retries: 3
+      start_period: 8s
+  backend:
+    networks:
+      evoquant:
+        gw_priority: 1
+      yahoo_quotes: {}
+    environment:
+      EVOQUANT_YAHOO_PROXY: http://yahoo-proxy:7890
+networks:
+  yahoo_quotes:
+    name: evoquant_yahoo_quotes
