@@ -184,3 +184,31 @@ def test_desktop_exchange_is_tagged_and_stops_on_closed_stream(tmp_path, monkeyp
     with pytest.raises(RuntimeError):
         desktop_reply('analyst', '反馈')
     assert log.read('new')['used'] == 0
+
+
+def test_execution_fix_keeps_unaffected_model_and_separates_new_rules():
+    state = dict(track='timing', slot='model', max_drawdown=.3, min_improvement=.002)
+    # 这两个身份来自修复前的冻结模型，不能因修复旁路回放而失效。
+    assert protocol_for(state) == 'c764be5474fde7967aa90b1d57bd164d13cb408f44901b209941e15d167fae9f'
+    v2 = dict(state, evaluation='v2')
+    assert protocol_for(v2) == 'ebfb69ac9d3a87b64d27687379a262ef3684c7e7951d73d5242f3aaa800d0f7c'
+    assert protocol_for(dict(state, track='portfolio')) != protocol_for(state)
+    assert protocol_for(dict(state, slot='exit')) != protocol_for(state)
+    assert protocol_for(dict(v2, slot='exit')) != protocol_for(v2)
+    assert protocol_for(dict(v2, max_drawdown=.25)) != protocol_for(v2)
+
+
+def test_model_compatibility_is_bound_to_source_and_limits(monkeypatch):
+    from evoquant.lab import runner
+    from evoquant.lab.evaluation_v2 import study
+
+    state = dict(track='timing', slot='model', evaluation='v2',
+                 max_drawdown=.2175034438914576, min_improvement=.002)
+    expected = 'c78208d18915f2499b5cf1d9ea9865a4c7c1d80a0523c0e615b4626285970ad3'
+    assert protocol_for(state) == expected
+    assert protocol_for(dict(state, min_improvement=.003)) != expected
+    with monkeypatch.context() as edit:
+        edit.setattr(runner, 'digest', lambda p: 'changed')
+        assert protocol_for(state) != expected
+    monkeypatch.setattr(study, 'digest', lambda p: 'changed')
+    assert protocol_for(state) != expected

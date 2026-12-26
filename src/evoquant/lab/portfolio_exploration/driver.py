@@ -14,7 +14,7 @@ from ..control import Journal, Ticket, event, lock
 from ..data import Panel, reference, snapshot
 from ..evaluation_v2.batch import verified_report
 from ..portfolio import run as default_portfolio
-from ..runner import protocol
+from ..runner import protocol, reference_targets
 from .engine import simulate
 from .models import Experiment, Idea, Strategy
 from .policy import TRACKS, attribute, champions, encode, schedule
@@ -28,7 +28,7 @@ def identity() -> str:
     here = Path(__file__).parent
     paths = [*here.glob("*.py"), here.parent / "agents.py", here.parent / "artifacts.py",
              here.parents[1] / "services" / "research_panel.py"]
-    return fingerprint([protocol(), {p.name: digest(p) for p in paths}, DRIVER])
+    return fingerprint([protocol({"track": "portfolio"}), {p.name: digest(p) for p in paths}, DRIVER])
 
 
 class Session:
@@ -51,7 +51,7 @@ class Session:
     def signals(self):
         if not self.root:
             raise ValueError("缺少正式冻结输入，不能叠加 States 87")
-        return reference(self.panel, self.root).ffill().fillna(0).where(self.panel.close.notna())
+        return reference_targets(self.panel, reference(self.panel, self.root))
 
     def replay(self, strategy: Strategy, **options) -> dict:
         return simulate(self.panel, strategy, self.signals if strategy.overlay else None, **options)

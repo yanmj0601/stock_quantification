@@ -8,6 +8,7 @@ from ..artifacts import archive
 from ..control import Journal, Proposal, Ticket, event
 from ..data import snapshot
 from ..runner import Engine, protocol
+from ..protocol_versions import model_protocol
 from ..timing import Replay
 from .batch import _profile, reference_account
 from .measures import Market
@@ -23,11 +24,12 @@ class V2Ticket(Ticket):
 def protocol_for(state: dict) -> str:
     """历史课题沿用原执行协议，新课题额外绑定评分代码与任务限制。"""
     if state.get('evaluation') is None:
-        return protocol()
+        return protocol(state)
     if state['evaluation'] != 'v2' or state['track'] != 'timing':
         raise ValueError('仅单股课题支持 V2')
     code = {p.name: digest(p) for p in Path(__file__).parent.glob('*.py')}
-    return fingerprint([protocol(), 'v2', code, state['max_drawdown'], state['min_improvement']])
+    current = fingerprint([protocol(state), 'v2', code, state['max_drawdown'], state['min_improvement']])
+    return model_protocol(current) if state.get('slot') == 'model' else current
 
 
 def context_for(state: dict) -> str:

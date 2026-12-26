@@ -11,15 +11,19 @@ from .control import Journal, Proposal, event
 from .data import Panel, load, reference, snapshot
 from .formula import calculate
 from .portfolio import run
+from .protocol_versions import model_protocol
 
 FEE = .0015
 
 
-def protocol() -> str:
+def protocol(state: dict | None = None) -> str:
     base = Path(__file__).parent
     paths = [base / p for p in ('data.py', 'formula.py', 'timing.py', 'control.py', 'runner.py')]
     paths += sorted((base / 'portfolio').glob('*.py'))
-    return fingerprint([digest(p) for p in paths])
+    current = fingerprint([digest(p) for p in paths])
+    if state and (state.get('track') == 'portfolio' or state.get('slot') == 'exit'):
+        return current
+    return model_protocol(current)
 
 
 def qualify(track: str, metrics: dict, baseline: dict, eligible: bool,
@@ -48,13 +52,50 @@ def qualify(track: str, metrics: dict, baseline: dict, eligible: bool,
     return reasons
 
 
-def controlled_exit(panel: Panel, ref: pd.DataFrame, formula: pd.DataFrame) -> pd.DataFrame:
-    """只改普通退出时，按基线的持仓阶段限制开仓和加仓，不提前重新买回。"""
-    active = ref.ffill().fillna(0)
-    entry = (active > 0) & (active.shift(1).fillna(0) == 0)
-    segment = entry.cumsum()
-    blocked = ((formula > 0) & (active > 0) & ~entry).astype(int).mul(segment).cummax()
-    return active.mask(blocked.eq(segment) & ~entry, 0.).where(panel.close.notna())
+def _reference_positions(panel: Panel, ref: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """次开只处理前一日的指令。停牌时撤单，不撤销更早已经成交的持仓。"""
+    if not ref.index.equals(panel.close.index) or not ref.columns.equals(panel.close.columns):
+        raise ValueError('基线指令与训练行情未对齐')
+    live = np.isfinite(panel.close.values) & (panel.volume.values > 0)
+    orders = ref.to_numpy(dtype=float)
+    held = np.zeros_like(orders)
+    for i in range(1, len(held)):
+        traded = live[i] & live[i - 1] & np.isfinite(orders[i - 1])
+        held[i] = np.where(traded, orders[i - 1], held[i - 1])
+    return live, held
+
+
+def reference_targets(panel: Panel, ref: pd.DataFrame) -> pd.DataFrame:
+    """组合过滤只读收盘时已知的当日新意图或实际延续的目标。"""
+    live, held = _reference_positions(panel, ref)
+    return ref.where(ref.notna(), held).where(live)
+
+
+def controlled_exit(panel: Panel, ref: pd.DataFrame, formula: pd.DataFrame, *,
+                    stop: float | None = None) -> pd.DataFrame:
+    """只允许提前退出。卖单实际成交后，等基线结束这一段持仓才能重新入场。"""
+    if not formula.index.equals(ref.index) or not formula.columns.equals(ref.columns):
+        raise ValueError('退出公式与基线未对齐')
+    live, held = _reference_positions(panel, ref)
+    orders = ref.to_numpy(dtype=float, copy=True)
+    orders[~live] = np.nan
+    basis = np.zeros(orders.shape[1])
+    trigger = formula.to_numpy(dtype=float) > 0
+    opening, close = panel.open.values, panel.close.values
+    for i, active in enumerate(live):
+        if i:
+            pending = orders[i - 1]
+            bought = active & (pending > 0) & (basis == 0)
+            basis[bought] = opening[i, bought]
+            basis[active & (pending == 0)] = 0
+        invested = basis > 0
+        # 已经提前退出时，基线的加仓不能变成第二次建仓。撤单不切换阶段。
+        orders[i, (held[i] > 0) & ~invested] = np.nan
+        sell = trigger[i]
+        if stop is not None:
+            sell = sell | (close[i] <= basis * (1 - stop))
+        orders[i, active & invested & sell] = 0.
+    return pd.DataFrame(orders, index=ref.index, columns=ref.columns)
 
 
 class Engine:
@@ -78,7 +119,7 @@ class Engine:
         value = calculate(panel, proposal.formula)
         if s['track'] == 'portfolio':
             config = dict(rebalance=proposal.rebalance, max_positions=proposal.max_positions)
-            overlay = self.signals.ffill().fillna(0).where(panel.close.notna()) if proposal.overlay else None
+            overlay = reference_targets(panel, self.signals) if proposal.overlay else None
             report = run(panel, config, overlay, scores=value)
             if panel.members is not None:
                 report['limitations'].append('历史成员与冻结训练股取交集，退市覆盖完整性仍需核验')
@@ -91,9 +132,11 @@ class Engine:
         if track not in self.baselines:
             base = timing.simulate(panel, self.signals, FEE, sparse=True)
             self.baselines[track] = timing.diagnostics(panel, base)
-        if s['slot'] == 'exit':
-            value = controlled_exit(panel, self.signals, value)
-        result = timing.simulate(panel, value, FEE, reason=proposal.hypothesis, stop=s['hard_stop'])
+        sparse = s['slot'] == 'exit'
+        if sparse:
+            value = controlled_exit(panel, self.signals, value, stop=s['hard_stop'])
+        result = timing.simulate(panel, value, FEE, reason=proposal.hypothesis,
+                                 stop=s['hard_stop'], sparse=sparse)
         report = timing.diagnostics(panel, result)
         report['baseline_folds'] = self.baselines[track]['folds']
         report['metrics']['relative_wins'] = sum(1 for a, b in zip(report['folds'], self.baselines[track]['folds'])
@@ -102,19 +145,19 @@ class Engine:
                                     for k, v in result.signals.iloc[-1].items()}
         report['stress'] = {}
         for label, rate in (('zero', 0.), ('double', FEE * 2)):
-            stressed = timing.simulate(panel, value, rate, stop=s['hard_stop'])
+            stressed = timing.simulate(panel, value, rate, stop=s['hard_stop'], sparse=sparse)
             report['stress'][label] = float(stressed.equity[-1].mean() - 1)
         return report, self.baselines[track]['metrics'], result
 
     def execute(self, log: Journal, name: str, proposal: Proposal) -> str:
         s = log.raw(name)
-        if s['snapshot'] != self.identity or s['protocol'] != protocol():
+        if s['snapshot'] != self.identity or s['protocol'] != protocol(s):
             raise RuntimeError('数据或协议已变化，请创建新课题')
         version = log.start(name, proposal)
         try:
             report, base, result = self.evaluate(s, proposal)
-            if snapshot(self.root, self.history) != self.identity:
-                raise RuntimeError('执行期间输入发生改变')
+            if snapshot(self.root, self.history) != self.identity or s['protocol'] != protocol(s):
+                raise RuntimeError('执行期间输入或协议发生改变')
             reasons = qualify(s['track'], report['metrics'], base, report.get('eligible', True),
                               limit=s['max_drawdown'], improvement=s['min_improvement'])
             report.update(snapshot=self.identity, version=version, engine=s['protocol'], baseline=base)
@@ -134,7 +177,7 @@ class Engine:
         log.create(ticket, self.identity)
         with log.edit(ticket.id) as state:
             state['training_end'] = self.panel.close.index[-1]
-            state['protocol'] = protocol()
+            state['protocol'] = protocol(state)
             event(state, 'market', 'summary', f'训练窗口 {self.panel.close.index[0]} 至 '
                   f'{state["training_end"]}，{self.panel.close.shape[1]} 只股票。VIX 滞后一日')
             if ticket.track == 'portfolio':

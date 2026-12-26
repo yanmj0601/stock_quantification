@@ -178,6 +178,45 @@ def test_drawdown_cuts_on_unscheduled_day_and_prevents_lookahead():
     assert report["metrics"]["max_drawdown"] > .15
 
 
+def test_first_drawdown_cut_wins_over_scheduled_rotation():
+    p = sample()
+    p.vix.iloc[4] = 31.
+    p.close.iloc[6:, :2] *= .5
+    p.open.iloc[7:, :2] *= .5
+    report = run(p, {**RULES, "dynamic": True, "rebalance": 2})
+    before, trigger, after = report["curve"][:3]
+    assert before["drawdown"] < .15 <= trigger["drawdown"]
+    # 原持仓 A、B 都落选。即使市场预算回升，首次保护也不能换入 C、D。
+    assert report["plans"][1]["weights"] == {}
+    assert after["exposure"] == pytest.approx(0.)
+    orders = [t for t in report["fills"] if t["signal_date"] == trigger["session"]]
+    assert {(t["symbol"], t["side"]) for t in orders} == {("A", "sell"), ("B", "sell")}
+    # 风险持续期间，后续定期调仓可以在减半的预算内重新建仓。
+    assert 0 < sum(report["plans"][2]["weights"].values()) <= .5
+
+
+@pytest.mark.parametrize("rebalance", [2, 10])
+def test_drawdown_cut_halves_shares_on_open_gap_and_cancels_halted_sale(rebalance):
+    p = sample()
+    p.vix.iloc[4] = 31.
+    p.close.iloc[6:, :2] *= .5
+    p.open.iloc[7:, :2] *= .5
+    # 两只旧仓排名不变。A 次开大幅跳空，B 停牌一天。
+    p.open.iloc[7, 0] = p.close.iloc[6, 0] * .1
+    p.open.iloc[7, 1] = p.close.iloc[7, 1] = np.nan
+    report = run(p, {**RULES, "dynamic": True, "rebalance": rebalance}, scores=p.close * 0.)
+    trigger, after = report["snapshots"][1:3]
+    before = {h["symbol"]: h["shares"] for h in trigger["holdings"]}
+    assert {h["symbol"]: h["shares"] for h in after["holdings"]} == pytest.approx(
+        {"A": before["A"] / 2, "B": before["B"]})
+    orders = [t for t in report["fills"] if t["session"] == after["session"]]
+    assert [(t["symbol"], t["side"], t["signal_date"]) for t in orders] == [
+        ("A", "sell", trigger["session"])]
+    assert any(c["session"] == after["session"] and c["symbol"] == "B"
+               for c in report["cancellations"])
+    assert not any(t["session"] == p.close.index[8] for t in report["fills"])
+
+
 def test_missing_timing_cannot_enter_and_is_counted():
     p = sample()
     signals = p.close * 0. + 1.

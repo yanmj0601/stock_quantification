@@ -44,6 +44,7 @@ def _replay(data: Selection, ranks: dict[int, Ranking], group: str, spy: np.ndar
     days = data.days[data.start:]
     nav = np.full(len(days)+1, fund)
     risk = False
+    pending_cut = None
     peak = fund
     gross = turnover = max_weight = max_unknown = max_sector = 0.
     unknown_days = frozen_days = breaches = 0
@@ -52,6 +53,13 @@ def _replay(data: Selection, ranks: dict[int, Ranking], group: str, spy: np.ndar
         session = data.days[i]
         live = data.valid[i]
         before = ledger.traded
+        if pending_cut is not None:
+            # 昨收锁定保留份额的比例，次开按实际市值换算，避免跳空让减仓变成补仓。
+            fractions, reason = pending_cut
+            amounts = ledger.shares * np.where(live, data.open[i], ledger.last)
+            target = fractions * amounts / (ledger.cash + amounts.sum())
+            ledger.plan(ledger.session, target, reason, buy_cap=0.)
+            pending_cut = None
         if ledger.pending:
             ledger.execute(session, np.where(live, data.open[i], np.nan))
         close = np.where(live, data.close[i], np.nan)
@@ -87,10 +95,10 @@ def _replay(data: Selection, ranks: dict[int, Ranking], group: str, spy: np.ndar
                 risk = True
             elif drawdown <= cfg.drawdown_trigger / 2:
                 risk = False
-        if rank is not None or risk and not previous_risk:
+        cut = risk and not previous_risk
+        if rank is not None or cut:
             if rank is None:
-                target = position * .5
-                budget = exposure * .5
+                target, budget = position, exposure
                 reason = "账户回撤触发，减半风险仓位"
             else:
                 target, budget = data.weights(rank, group, ledger.shares > 0, i, risk)
@@ -98,9 +106,16 @@ def _replay(data: Selection, ranks: dict[int, Ranking], group: str, spy: np.ndar
                           "回撤控制，缩减预算" if risk else
                           "市场风险，目标空仓" if not budget else
                           "按择时信号限制开仓" if group == "H" else "定期更新排名和风险预算")
+            if cut:
+                # 首次保护优先于定期调仓，同时保留调仓要求的清仓或更低目标。
+                target = np.minimum(target, position * .5)
+                budget = min(budget, exposure * .5)
             if trace:
                 plans.append(_plan(data, i, target, rank, budget, reason))
-            if i < len(data.days)-1:
+            if cut:
+                fractions = np.divide(target, position, out=np.zeros_like(position), where=position > 0)
+                pending_cut = fractions, reason
+            elif i < len(data.days)-1:
                 active = group in {"G0", "G", "H", "F"}
                 industry = group not in {"B", "C"} and data.sectors is not None
                 ledger.plan(session, target, reason, slots=cfg.max_positions if active else None,

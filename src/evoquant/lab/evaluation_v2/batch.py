@@ -146,7 +146,7 @@ def _inventory(log: Journal) -> list[dict]:
     for item in sorted(log.list(), key=lambda x: x['id']):
         s = log.raw(item['id'])
         if s['rounds']:
-            states.append({k: s.get(k) for k in ('evaluation', 'id', 'track', 'snapshot', 'protocol', 'rounds',
+            states.append({k: s.get(k) for k in ('evaluation', 'id', 'track', 'slot', 'snapshot', 'protocol', 'rounds',
                                              'selected', 'max_drawdown', 'min_improvement')})
     if not states:
         raise ValueError('找不到已完成的训练版本')

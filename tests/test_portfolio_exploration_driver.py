@@ -86,3 +86,18 @@ def test_stale_proposals_and_duplicate_strategies_do_not_spend(tmp_path):
         run(plan, log, session, 1, "B",
             lambda *_: '{"hypothesis":"重复","strategy":{"formula":"(close)"}}')
     assert log.raw("pm-b")["used"] == 0
+
+
+def test_overlay_never_fills_cancelled_entry_after_halt(tmp_path, monkeypatch):
+    from evoquant.lab.portfolio_exploration import driver
+
+    p = market()
+    p.close.iloc[10, 0] = float('nan')
+    ref = p.close * float('nan')
+    ref.iloc[9, 0] = 1.
+    monkeypatch.setattr(driver, 'snapshot', lambda root: 'sample')
+    monkeypatch.setattr(driver, 'reference', lambda panel, root: ref)
+    targets = driver.Session(p, 'sample', tmp_path).signals
+    assert targets.iloc[9, 0] == 1.
+    assert targets.iloc[10:11, 0].isna().all()
+    assert targets.iloc[11, 0] == 0.

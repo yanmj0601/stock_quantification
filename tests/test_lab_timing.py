@@ -65,3 +65,66 @@ def test_future_changes_cannot_change_previous_actions():
     assert x.signals.iloc[:8].equals(y.signals.iloc[:8])
     np.testing.assert_array_equal(x.equity[:8], y.equity[:8])
     assert all(diagnostics(a, x)['breakdown'][k + '_samples_5'] == 0 for k in ('entry', 'add', 'reduce', 'exit'))
+
+
+@pytest.mark.parametrize('values,orders', [
+    ([10, None, 11, 12, 18], [1, None, None, None, None]),
+    ([10, 10, 10, None, 13, 14], [.5, None, 1, None, None, None]),
+    ([10, 10, 10, None, 13, 14], [.5, None, 0, None, None, None]),
+])
+def test_exit_only_does_not_retry_cancelled_orders(values, orders):
+    from evoquant.lab.runner import controlled_exit
+
+    p = panel(values)
+    ref = pd.DataFrame({'ABC': orders}, index=p.close.index, dtype=float)
+    base = simulate(p, ref, .0015, sparse=True)
+    targets = controlled_exit(p, ref, calculate(p, '0'))
+    result = simulate(p, targets, .0015, stop=.18)
+    assert result.cancelled == base.cancelled == 1
+    assert result.fills == base.fills
+    np.testing.assert_allclose(result.equity, base.equity)
+    np.testing.assert_allclose(result.signals, base.signals)
+
+
+def test_cancelled_candidate_exit_does_not_suppress_next_add():
+    from evoquant.lab.runner import controlled_exit
+
+    p = panel([10, 10, None, 10, 11, 12])
+    ref = pd.DataFrame({'ABC': [.4, None, None, 1., None, None]}, index=p.close.index)
+    trigger = pd.DataFrame({'ABC': [0, 1, 0, 0, 0, 0]}, index=p.close.index)
+    result = simulate(p, controlled_exit(p, ref, trigger), 0)
+    assert result.cancelled == 1
+    assert [r['action'] for r in result.fills[0]] == ['建仓', '加仓']
+
+
+def test_exit_only_suppresses_add_until_next_real_entry():
+    from evoquant.lab.runner import controlled_exit
+
+    p = panel([10, 10, 10, 10, 10, 10, 10, 10])
+    ref = pd.DataFrame({'ABC': [.4, None, 1., None, 0., .4, None, None]}, index=p.close.index)
+    trigger = pd.DataFrame({'ABC': [0, 1, 0, 0, 0, 0, 0, 0]}, index=p.close.index)
+    result = simulate(p, controlled_exit(p, ref, trigger), 0)
+    assert [(r['action'], r['session']) for r in result.fills[0]] == [
+        ('建仓', '2020-01-02'), ('清仓', '2020-01-03'), ('建仓', '2020-01-07'),
+    ]
+
+
+def test_exit_only_hard_stop_cannot_turn_add_into_new_entry():
+    from evoquant.lab.runner import controlled_exit
+
+    p = panel([10, 10, 8, 8, 10, 12, 13])
+    ref = pd.DataFrame({'ABC': [.4, None, None, None, 1., None, None]}, index=p.close.index)
+    targets = controlled_exit(p, ref, calculate(p, '0'), stop=.18)
+    result = simulate(p, targets, 0, stop=.18)
+    assert [r['action'] for r in result.fills[0]] == ['建仓', '清仓']
+    assert result.fills[0][-1]['reason'] == '硬止损'
+
+
+def test_overlay_uses_today_intent_and_only_filled_prior_intents():
+    from evoquant.lab.runner import reference_targets
+
+    p = panel([10, None, 10, 11, 12, None, 15])
+    ref = pd.DataFrame({'ABC': [1., None, None, .4, 0., None, None]}, index=p.close.index)
+    targets = reference_targets(p, ref)
+    np.testing.assert_allclose(targets.ABC, [1, np.nan, 0, .4, 0, np.nan, .4])
+    np.testing.assert_allclose(targets, simulate(p, ref, 0, sparse=True).signals)
