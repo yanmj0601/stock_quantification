@@ -62,5 +62,3 @@ def load_vix(path: Path) -> dict:
     if len(rows) != len(values) or not all(isfinite(v) and v > 0 for v in values.values()):
         raise ValueError('VIX日期重复或收盘无效')
     return values
-
-

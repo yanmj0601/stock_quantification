@@ -88,10 +88,16 @@ def test_batch_quality_report_does_not_rescan_other_stocks():
 def test_incremental_weekend_does_not_request_or_fail_cached_friday():
     service = MarketDataService(PostgreSQLStore())
     service.sync_bars(FakeProvider([_bar('AAPL', date(2026, 1, 9))]), ['AAPL'], Market.US, date(2026, 1, 1), date(2026, 1, 9))
+    # 旧版周五的盘中价不能在周末仅因命中缓存而获得收盘后的写入时间。
+    original = '2026-01-09T15:30:00+00:00'
+    with service.store.connection() as conn:
+        conn.execute('UPDATE market_bars SET updated_at=?', (original,))
     provider = FakeProvider([])
     job = service.incremental_sync(provider, ['AAPL'], Market.US, date(2026, 1, 10))
     assert provider.calls == []
     assert job.success_symbols == 1 and job.failed_symbols == 0
+    with service.store.connection() as conn:
+        assert conn.execute('SELECT updated_at FROM market_bars').fetchone()['updated_at'] == original
 
 
 def test_list_sync_jobs_exposes_timing_and_operator_message(tmp_path):
@@ -233,3 +239,86 @@ def test_scheduled_partial_history_keeps_prior_days_but_reports_target_missing()
     job = service.sync_bars(provider, ['A'], Market.US, old, new)
     assert job.status == 'failed' and '缺少目标交易日日线' in job.failures[0]
     assert [r.session for r in service.list_bars(Market.US, ['A'], old, new)] == [old]
+
+
+def _bao_row(day, close):
+    return replace(_bar("600000", day, close), market=Market.CN, source="baostock")
+
+
+@pytest.mark.parametrize("changed", [True, False])
+def test_baostock_increment_compares_overlap_before_refreshing_history(changed):
+    first, previous, current = date(2026, 12, 21), date(2026, 12, 22), date(2026, 12, 23)
+    service = MarketDataService(PostgreSQLStore())
+    source = FakeProvider([_bao_row(first, 100), _bao_row(previous, 102)])
+    source.name = "baostock"
+    service.sync_bars(source, ["600000"], Market.CN, first, previous)
+    factor = 0.5 if changed else 1
+    source.bars = [_bao_row(first, 100 * factor), _bao_row(previous, 102 * factor),
+                   _bao_row(current, 104 * factor)]
+    source.calls.clear()
+    job = service.incremental_sync(FailoverProvider(source, FakeProvider([])), ["600000"], Market.CN, current)
+    assert job.status == "success"
+    rows = service.list_bars(Market.CN, ["600000"], first, current)
+    assert [bar.close for bar in rows] == [100 * factor, 102 * factor, 104 * factor]
+    assert [call[2] for call in source.calls] == ([previous, first] if changed else [previous])
+
+
+@pytest.mark.parametrize("missing", ["first", "previous", "current"])
+def test_baostock_incomplete_refresh_keeps_old_scale(missing):
+    first, previous, current = date(2026, 12, 21), date(2026, 12, 22), date(2026, 12, 23)
+    service = MarketDataService(PostgreSQLStore())
+    source = FakeProvider([_bao_row(first, 100), _bao_row(previous, 102)])
+    source.name = "baostock"
+    service.sync_bars(source, ["600000"], Market.CN, first, previous)
+    source.bars = [bar for label, bar in (("first", _bao_row(first, 50)),
+                                           ("previous", _bao_row(previous, 51)),
+                                           ("current", _bao_row(current, 52))) if label != missing]
+    job = service.incremental_sync(FailoverProvider(source, FakeProvider([])), ["600000"], Market.CN, current)
+    assert job.status == "failed"
+    rows = service.list_bars(Market.CN, ["600000"], first, current)
+    assert [bar.close for bar in rows] == [100, 102]
+
+
+def test_sync_bars_rejects_provider_rows_after_the_last_close(monkeypatch):
+    from datetime import datetime
+    market = Market.US
+    prior, today = date(2026, 12, 22), date(2026, 12, 23)
+    now = datetime.fromisoformat("2026-12-23T15:00:00+00:00")
+    monkeypatch.setattr("evoquant.services.market_data.utc_now", lambda: now)
+
+    class LooseProvider(FakeProvider):
+        def sync_bars(self, symbols, market, start, end, timeframe="1d"):
+            return self.bars
+
+    service = MarketDataService(PostgreSQLStore())
+    provider = LooseProvider([_bar("A", prior), _bar("A", today)])
+    service.sync_bars(provider, ["A"], market, prior, today)
+    assert service.latest_session(market, ["A"]) == prior
+
+
+def test_baostock_partial_rebase_without_scheduled_target_preserves_history():
+    previous, partial, current = date(2026, 12, 21), date(2026, 12, 22), date(2026, 12, 23)
+    service = MarketDataService(PostgreSQLStore())
+    source = FakeProvider([_bao_row(previous, 100)])
+    source.name = "baostock"
+    service.sync_bars(source, ["600000"], Market.CN, previous, previous)
+    source.bars = [_bao_row(previous, 50), _bao_row(partial, 51)]
+    provider = FailoverProvider(source, FakeProvider([]))
+    provider.required_session = current
+    job = service.incremental_sync(provider, ["600000"], Market.CN, current)
+    assert job.status == "failed"
+    rows = service.list_bars(Market.CN, ["600000"], previous, current)
+    assert [bar.close for bar in rows] == [100]
+
+
+def test_baostock_overlap_alone_does_not_prevent_backup_from_updating():
+    previous, current = date(2026, 12, 22), date(2026, 12, 23)
+    service = MarketDataService(PostgreSQLStore())
+    source = FakeProvider([_bao_row(previous, 100)])
+    source.name = "baostock"
+    service.sync_bars(source, ["600000"], Market.CN, previous, previous)
+    backup = FakeProvider([replace(_bao_row(day, 50), source="yfinance:ohlc-v2") for day in [previous, current]])
+    job = service.incremental_sync(FailoverProvider(source, backup), ["600000"], Market.CN, current)
+    assert job.status == "success"
+    rows = service.list_bars(Market.CN, ["600000"], previous, current)
+    assert [bar.close for bar in rows] == [50, 50]

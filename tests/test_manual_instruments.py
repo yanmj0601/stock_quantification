@@ -34,7 +34,8 @@ def index(symbol='INDEX'):
 def test_manual_survives_refresh_and_delete_keeps_history():
     store = PostgreSQLStore()
     service = ManualInstrumentService(store)
-    service.add(Market.US, ' own ', ManualProvider(), name='关注股票')
+    day = date(2026, 1, 5)
+    service.add(Market.US, ' own ', ManualProvider(), name='关注股票', today=day)
     master = InstrumentMaster(store)
     master.replace_universe(Market.US, [index()])
     page = StockPoolService(store).page(page=1, page_size=50, market=Market.US, query='', manual_only=True)
@@ -42,7 +43,7 @@ def test_manual_survives_refresh_and_delete_keeps_history():
     service.remove(Market.US, 'OWN')
     assert not any(r.tradable and r.symbol == 'OWN' for r in master.list_by_market(Market.US))
     master.replace_universe(Market.US, [index()])
-    assert MarketDataService(store).latest_session(Market.US, ['OWN']) == date.today()
+    assert MarketDataService(store).latest_session(Market.US, ['OWN']) == day
     service.add(Market.US, 'OWN', ManualProvider())
     assert StockPoolService(store).page(page=1, page_size=50, market=Market.US, query='', manual_only=True)['total'] == 1
 

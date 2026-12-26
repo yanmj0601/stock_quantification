@@ -8,10 +8,31 @@ from evoquant.domain import Market
 
 @lru_cache(maxsize=16)
 def _schedule(market: Market, start: date, end: date) -> tuple:
-    import exchange_calendars as xcals
-    calendar = xcals.get_calendar('XNYS' if market is Market.US else 'XSHG', start=start, end=end)
-    return tuple((index.date(), row['close'].to_pydatetime())
-                 for index, row in calendar.schedule.iterrows())
+    if end < start:
+        return ()
+    # 短区间可能只有一个交易日或全部休市，扩展查询后再裁剪。
+    since = min(start, end - timedelta(days=15))
+    if market is Market.CN:
+        from .shanghai_calendar import shanghai_schedule
+        schedule = shanghai_schedule(since, end)
+    elif market is Market.US:
+        import exchange_calendars as xcals
+        schedule = xcals.get_calendar('XNYS', start=since, end=end).schedule
+    else:
+        raise ValueError(f"不支持 {market.value} 日线交易日历")
+    return tuple((index.date(), close.to_pydatetime())
+                 for index, close in schedule['close'].items() if index.date() >= start)
+
+
+def session_close(market: Market, session: date) -> datetime | None:
+    """返回交易所当日实际收盘时间（UTC），休市日没有收盘时间。"""
+    rows = _schedule(market, session, session)
+    return rows[0][1] if rows else None
+
+
+def session_closes(market: Market, start: date, end: date) -> dict[date, datetime]:
+    """按区间批量读取实际收盘时间，避免为历史逐日重新加载交易所日历。"""
+    return dict(_schedule(market, start, end))
 
 
 def market_sessions(market: Market, start: date, now: datetime) -> list[date]:

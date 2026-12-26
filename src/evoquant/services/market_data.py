@@ -6,10 +6,19 @@ from datetime import date, timedelta
 from typing import Any
 
 from evoquant.services.security_lifecycle import eligible
+from evoquant.services.kline_completeness import latest_completed_session, session_close
 from evoquant.domain import Market, new_id, utc_now
 from evoquant.providers.base import MarketDataProvider, ProviderBar
 from evoquant.providers.failover import FailoverProvider, provider_failure
 from evoquant.storage import PostgreSQLStore, dumps, loads
+
+
+def closed_daily_end(market: Market, requested: date | None = None) -> date:
+    """所有手工日线写入共享交易所收盘边界，显式日期只能缩短窗口。"""
+    latest = latest_completed_session(market, utc_now())
+    if latest is None:
+        raise ValueError(f"无法确定 {market.value} 最近已收盘交易日")
+    return latest if requested is None else min(requested, latest)
 
 
 @dataclass(frozen=True)
@@ -112,6 +121,15 @@ def _is_price_anomaly(bar: MarketBar) -> bool:
     )
 
 
+def _baostock_requires_refresh(old: list, received: list[ProviderBar]) -> bool:
+    """BaoStock 没有公司行动字段，至少核对缓存末日，重叠日价格有变则统一换基。"""
+    prices = {row["session"]: row["close"] for row in old}
+    incoming = {bar.session.isoformat(): bar.close for bar in received}
+    return max(prices) not in incoming or any(
+        price != prices[session] for session, price in incoming.items() if session in prices
+    )
+
+
 class MarketDataService:
     def __init__(self, store: PostgreSQLStore):
         self.store = store
@@ -126,8 +144,10 @@ class MarketDataService:
         timeframe: str = "1d",
         *,
         starts_by_symbol: dict[str, date] | None = None,
+        overlap_symbols: set[str] | None = None,
         before_write: Callable[[Any], None] | None = None,
     ) -> SyncJob:
+        end = closed_daily_end(market, end)
         requested = list(dict.fromkeys(symbols))
         floors = {}
         if market is Market.US:
@@ -141,9 +161,15 @@ class MarketDataService:
                        WHERE market='US' AND kind='spinoff'""").fetchall() for s in loads(row['activated'])}
         started_at = utc_now().isoformat()
         reasons: dict[str, str] = {}
+        required = getattr(provider, 'required_session', None)
+        cached_symbols: set[str] = set()
 
         def fetch(group: list[str], since: date) -> list[ProviderBar]:
-            received = provider.sync_bars(group, market, since, end, timeframe)
+            if isinstance(provider, FailoverProvider) and overlap_symbols:
+                received = provider.sync_bars(group, market, since, end, timeframe,
+                                              minimum_sessions=starts_by_symbol)
+            else:
+                received = provider.sync_bars(group, market, since, end, timeframe)
             # 适配器的诊断只对应本次请求，下一个分组会刷新它。
             for symbol in group:
                 if reason := provider_failure(provider, symbol):
@@ -151,33 +177,41 @@ class MarketDataService:
             return received
 
         if starts_by_symbol is None:
-            provider_bars = fetch(requested, start) if requested else []
+            provider_bars = fetch(requested, start) if requested and start <= end else []
         else:
             provider_bars = []
             groups: dict[date, list[str]] = {}
             for symbol in requested:
-                groups.setdefault(starts_by_symbol[symbol], []).append(symbol)
+                since = starts_by_symbol[symbol]
+                if overlap_symbols and symbol in overlap_symbols and since <= end:
+                    since -= timedelta(days=1)
+                groups.setdefault(since, []).append(symbol)
             for group_start, group in groups.items():
                 if group_start > end:
-                    # 已缓存至目标日或区间仅含周末，沿用最后一根而非误报下载失败。
+                    # 缓存命中只计入覆盖，不重新写入，以免把历史盘中价标记为收盘后采集。
                     placeholders = ','.join('?' for _ in group)
                     with self.store.connection() as conn:
-                        cached = conn.execute(f'''SELECT DISTINCT ON (symbol)
-                            symbol, market, session, open, high, low, close, volume, amount,
-                            adjusted, suspended, limit_up, limit_down, source
+                        cached = conn.execute(f'''SELECT symbol, MAX(session) AS session
                             FROM market_bars WHERE market=? AND session<=? AND symbol IN ({placeholders})
-                            ORDER BY symbol, session DESC''', (market.value, end.isoformat(), *group)).fetchall()
-                    provider_bars.extend(_bar_from_row(row) for row in cached)
+                            GROUP BY symbol''', (market.value, end.isoformat(), *group)).fetchall()
+                    for row in cached:
+                        symbol, session = row['symbol'], date.fromisoformat(row['session'])
+                        if session >= floors.get(symbol, date.min) and (required is None or session == required):
+                            cached_symbols.add(symbol)
                 else:
-                    provider_bars.extend(fetch(group, group_start))
+                    received = fetch(group, group_start)
+                    # 只回传用于核对的旧日线时不能覆盖缓存或报增量成功。
+                    advanced = {bar.symbol for bar in received if bar.symbol in group and bar.market is market
+                                and starts_by_symbol[bar.symbol] <= bar.session <= end}
+                    provider_bars.extend(bar for bar in received if bar.symbol in advanced)
         wanted = set(requested)
-        provider_bars = [bar for bar in provider_bars if bar.symbol in wanted and bar.market is market]
+        provider_bars = [bar for bar in provider_bars
+                         if bar.symbol in wanted and bar.market is market and bar.session <= end]
         provider_bars = self._consistent_sources(provider, provider_bars, requested, market, end, timeframe, reasons)
         provider_bars = [bar for bar in provider_bars if bar.symbol in wanted and bar.market is market
-                         and bar.session >= floors.get(bar.symbol, date.min)]
+                         and floors.get(bar.symbol, date.min) <= bar.session <= end]
         bars = [_provider_to_market_bar(bar) for bar in provider_bars]
-        required = getattr(provider, 'required_session', None)
-        returned_symbols = {bar.symbol for bar in bars if required is None or bar.session == required}
+        returned_symbols = cached_symbols | {bar.symbol for bar in bars if required is None or bar.session == required}
         failures = tuple(
             f'{symbol}: {reasons[symbol]}' if symbol in reasons else symbol
             for symbol in requested if symbol not in returned_symbols
@@ -302,7 +336,8 @@ class MarketDataService:
             bar.symbol for bar in bars if isinstance(bar, ProviderBar) and bar.adjustment
             and (bar.adjustment.cash_dividend or bar.adjustment.split_ratio)
         }
-        inspected = list({bar.symbol for bar in bars}) if refresh_source else list(action_symbols)
+        inspected = {bar.symbol for bar in bars if isinstance(bar, ProviderBar)
+                     and (refresh_source or bar.source == 'baostock' or bar.symbol in action_symbols)}
         if not inspected:
             return bars
         refresh_source = refresh_source or (
@@ -310,7 +345,7 @@ class MarketDataService:
         )
         placeholders = ','.join('?' for _ in inspected)
         with self.store.connection() as conn:
-            cached = conn.execute(f'''SELECT symbol,session,source FROM market_bars
+            cached = conn.execute(f'''SELECT symbol,session,source,close FROM market_bars
                 WHERE market=? AND symbol IN ({placeholders})''', (market.value, *inspected)).fetchall()
         history = {}
         for row in cached:
@@ -327,21 +362,26 @@ class MarketDataService:
                 isinstance(bar, ProviderBar) and bar.source == 'longbridge' for bar in received
             )
             if old and (symbol in action_symbols or longbridge_refresh
-                        or {row['source'] for row in old} != incoming_sources):
+                        or {row['source'] for row in old} != incoming_sources
+                        or ('baostock' in incoming_sources and _baostock_requires_refresh(old, received))):
                 # 公司行动或换源时对齐整段行情，覆盖齐全后才在同一事务更新。
                 dates = {date.fromisoformat(row['session']) for row in old}
                 incoming = {bar.session for bar in received}
-                if dates.issubset(incoming) and len(incoming_sources) == 1:
-                    result.extend(received)
+                if max(dates) > end:
+                    # 不能越过收盘边界去对齐未来数据，也不能只改老序列的一部分。
+                    reasons[symbol] = '历史覆盖不完整'
                     continue
                 required_dates = dates | incoming
                 required = getattr(provider, 'required_session', None)
                 if required is not None:
                     required_dates.add(required)
+                if required_dates.issubset(incoming) and len(incoming_sources) == 1:
+                    result.extend(received)
+                    continue
                 options = {'required_dates': required_dates} if isinstance(provider, FailoverProvider) else {}
                 try:
                     replacement = refresh_source(symbol, market,
-                        min(required_dates), max(end, max(required_dates)), timeframe, **options)
+                        min(required_dates), end, timeframe, **options)
                 except Exception:
                     reasons[symbol] = '历史回取失败'
                     continue
@@ -363,16 +403,23 @@ class MarketDataService:
         *,
         before_write: Callable[[Any], None] | None = None,
     ) -> SyncJob:
+        end = closed_daily_end(market, end)
+        close = session_close(market, end)
         requested = list(dict.fromkeys(symbols))
         latest: dict[str, date] = {}
+        overlap_symbols: set[str] = set()
         with self.store.connection() as conn:
             for offset in range(0, len(requested), 500):
                 chunk = requested[offset:offset + 500]
                 placeholders = ','.join('?' for _ in chunk)
-                rows = conn.execute(f'''SELECT symbol, MAX(session) AS latest_session
+                # 旧版本可能在收盘前写入目标日的临时价格，须重新下载这一天。
+                rows = conn.execute(f'''SELECT DISTINCT ON (symbol) symbol,session,source
                     FROM market_bars WHERE market=? AND symbol IN ({placeholders}) AND session<=?
-                    GROUP BY symbol''', (market.value, *chunk, end.isoformat())).fetchall()
-                latest.update({row['symbol']: date.fromisoformat(row['latest_session']) for row in rows})
+                      AND (session<>? OR ?::timestamptz IS NULL OR updated_at::timestamptz>=?)
+                    ORDER BY symbol, session DESC''', (market.value, *chunk, end.isoformat(),
+                                                      end.isoformat(), close, close)).fetchall()
+                latest.update({row['symbol']: date.fromisoformat(row['session']) for row in rows})
+                overlap_symbols.update(row['symbol'] for row in rows if row['source'] == 'baostock')
         starts = {symbol: latest[symbol] + timedelta(days=1) if symbol in latest
                   else end - timedelta(days=365 * 5) for symbol in requested}
         if market in {Market.US, Market.CN}:
@@ -383,7 +430,8 @@ class MarketDataService:
                                               for offset in range(span + 1)):
                         starts[symbol] = end + timedelta(days=1)
         start = min(starts.values(), default=end)
-        return self.sync_bars(provider, requested, market, start, end, timeframe, starts_by_symbol=starts, before_write=before_write)
+        return self.sync_bars(provider, requested, market, start, end, timeframe,
+                              starts_by_symbol=starts, overlap_symbols=overlap_symbols, before_write=before_write)
 
     def latest_session(self, market: Market, symbols: list[str]) -> date | None:
         if not symbols:

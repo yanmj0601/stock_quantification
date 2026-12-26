@@ -6,7 +6,7 @@ from evoquant.services.security_lifecycle import eligible
 from evoquant.domain import Market, utc_now
 from evoquant.providers.base import MarketDataProvider
 from evoquant.providers.failover import _valid
-from evoquant.services.market_data import MarketDataService
+from evoquant.services.market_data import MarketDataService, closed_daily_end
 from evoquant.services.instruments import InstrumentMaster
 from evoquant.storage import PostgresConnectionWrapper, PostgreSQLStore
 
@@ -41,7 +41,6 @@ class ManualInstrumentService:
     def add(self, market: Market, symbol: str, provider: MarketDataProvider, *,
             name: str = '', today: date | None = None) -> dict:
         symbol = normalize_symbol(market, symbol)
-        today = today or date.today()
         with self.store.connection() as conn:
             _lock_pool(conn, market)
             if not eligible(conn, market, [symbol]):
@@ -58,6 +57,7 @@ class ManualInstrumentService:
                 return dict(market=market.value, symbol=symbol, is_manual=True, already_added=already_added)
 
         # 池外标的先校验行情，请求外部数据期间不占用股票池事务锁。
+        today = closed_daily_end(market, today)
         start = today - timedelta(days=365 * 5)
         try:
             bars = provider.sync_bars([symbol], market, start, today)

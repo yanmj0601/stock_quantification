@@ -47,7 +47,8 @@ class FailoverProvider:
         return {}
 
     def sync_bars(self, symbols: list[str], market: Market, start: date,
-                  end: date, timeframe: str = '1d') -> list[ProviderBar]:
+                  end: date, timeframe: str = '1d', *,
+                  minimum_sessions: dict[str, date] | None = None) -> list[ProviderBar]:
         pending = list(dict.fromkeys(symbols))
         self.failures = {}
         # 增量同步按起始日分组请求，整段复权校验在所有分组返回后执行。
@@ -81,6 +82,9 @@ class FailoverProvider:
                     reason = provider_failure(provider, symbol) or name + '未返回有效日线'
                 elif not all(_valid(bar) for bar in bars) or len({bar.source for bar in bars}) != 1:
                     reason = name + '日线数据无效'
+                elif minimum_sessions and not any(bar.session >= minimum_sessions[symbol] for bar in bars):
+                    # 重叠日仅用于校验复权口径，没有新增日线时继续尝试下一来源。
+                    reason = name + '未返回新增日线'
                 elif self.required_session is not None and start <= self.required_session <= end and not any(
                     bar.session == self.required_session for bar in bars
                 ):

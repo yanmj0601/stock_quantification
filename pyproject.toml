@@ -20,7 +20,7 @@ dependencies = [
     "pandas>=2.2",
     "xlrd>=2.0.2",
     "lxml>=4.9",
-    "exchange-calendars>=4.12,<5",
+    "exchange-calendars>=4.13.2,<5",
 ]
 
 [project.optional-dependencies]

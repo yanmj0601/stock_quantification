@@ -376,3 +376,32 @@ def test_data_sync_api_maps_provider_failures_to_client_error(tmp_path):
 
     assert response.status_code == 400
     assert response.json()["detail"] == "provider dependency missing"
+
+
+@pytest.mark.parametrize("entry", ["direct", "initial", "incremental", "manual"])
+def test_manual_daily_writes_stop_at_last_exchange_close(monkeypatch, entry):
+    from datetime import datetime
+    from evoquant.services.market_data import MarketDataService
+    from test_market_data import _bar
+
+    # 美股周五提前收盘之前，北京已到周六，最近已收盘交易日仍是周三。
+    now = datetime.fromisoformat("2026-11-28T01:30:00+08:00")
+    monkeypatch.setattr("evoquant.services.market_data.utc_now", lambda: now)
+    calls = []
+
+    class DailyProvider(ApiFakeProvider):
+        def sync_bars(self, symbols, market, start, end, timeframe="1d"):
+            calls.append(end)
+            return [_bar("AAPL", end, 100)]
+
+    store = PostgreSQLStore()
+    client = TestClient(create_app(store, provider_factory=lambda _: DailyProvider()))
+    if entry == "manual":
+        response = client.post("/api/instruments/manual", json={"market": "US", "symbol": "AAPL"})
+    elif entry == "direct":
+        response = client.post("/api/data-sync/US")
+    else:
+        response = client.post("/api/data-sync/US/bars/jobs", json={"mode": entry, "batch_size": 1})
+    assert response.status_code == 201, response.text
+    assert calls == [date(2026, 11, 25)]
+    assert MarketDataService(store).latest_session(Market.US, ["AAPL"]) == date(2026, 11, 25)

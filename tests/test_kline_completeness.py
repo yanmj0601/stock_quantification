@@ -44,3 +44,58 @@ def test_calendar_excludes_holidays_and_unclosed_sessions():
     cn = market_sessions(Market.CN, date(2026, 10, 1), now)
     assert date(2026, 10, 1) not in cn
     assert cn[-1] == date(2026, 10, 16)
+
+
+def test_cn_calendar_crosses_year_and_observes_close():
+    from evoquant.services.kline_completeness import latest_completed_session
+
+    for moment, expected in (
+        ('2027-01-01T18:00:00+08:00', '2026-12-31'),
+        ('2027-01-04T14:59:59+08:00', '2026-12-31'),
+        ('2027-01-04T15:00:00+08:00', '2027-01-04'),
+        ('2027-02-14T18:00:00+08:00', '2027-02-04'),
+        ('2027-02-15T15:00:00+08:00', '2027-02-15'),
+    ):
+        assert latest_completed_session(Market.CN, datetime.fromisoformat(moment)) == date.fromisoformat(expected)
+
+
+def test_cn_2027_exchange_closures_and_weekends():
+    # 七个假期内的工作日均不交易，调休上班的周末也不开市。
+    days = market_sessions(Market.CN, date(2027, 1, 1), datetime(2027, 12, 31, 8, tzinfo=timezone.utc))
+    closed = {101, 205, 208, 209, 210, 211, 212, 405, 503, 504, 505,
+              609, 915, 1001, 1004, 1005, 1006, 1007}
+    assert len(days) == 261 - len(closed)
+    assert all(d.weekday() < 5 and d.month * 100 + d.day not in closed for d in days)
+    assert days[0] == date(2027, 1, 4)
+    assert days[-1] == date(2027, 12, 31)
+
+
+def test_cn_short_calendar_intervals():
+    now = datetime(2027, 2, 11, 8, tzinfo=timezone.utc)
+    assert market_sessions(Market.CN, date(2027, 2, 8), now) == []
+    assert market_sessions(Market.CN, date(2027, 2, 12), now) == []
+    now = datetime(2027, 1, 4, 7, tzinfo=timezone.utc)
+    assert market_sessions(Market.CN, now.date(), now) == [now.date()]
+
+
+def test_session_close_returns_utc_including_us_short_day():
+    from evoquant.services.kline_completeness import session_close
+
+    assert session_close(Market.CN, date(2027, 5, 8)) is None
+    assert session_close(Market.CN, date(2027, 5, 6)) == datetime(2027, 5, 6, 7, tzinfo=timezone.utc)
+    assert session_close(Market.US, date(2026, 11, 27)) == datetime(2026, 11, 27, 18, tzinfo=timezone.utc)
+
+
+def test_shanghai_calendar_warns_before_expiry_and_never_guesses_later_sessions(caplog):
+    import pytest
+    from datetime import timedelta
+    from evoquant.services.shanghai_calendar import ShanghaiCalendar, shanghai_schedule
+
+    end = ShanghaiCalendar.bound_max().date()
+    start = end - timedelta(days=60)
+    shanghai_schedule(start, end - timedelta(days=46))
+    assert '日历即将到期' not in caplog.text
+    shanghai_schedule(start, end - timedelta(days=45))
+    assert '日历即将到期' in caplog.text
+    with pytest.raises(ValueError, match='请更新交易日历'):
+        shanghai_schedule(start, end + timedelta(days=1))

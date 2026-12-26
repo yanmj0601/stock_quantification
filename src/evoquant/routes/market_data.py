@@ -1,6 +1,6 @@
 from __future__ import annotations
 from functools import lru_cache
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import Any
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from evoquant.domain import Market
@@ -9,7 +9,7 @@ from evoquant.services.task_runs import TaskRunService
 from evoquant.services.bar_sync import BarSyncJobService
 from evoquant.data_health_schemas import DataHealthOverview
 from evoquant.services.instruments import InstrumentMaster
-from evoquant.services.market_data import MarketDataService
+from evoquant.services.market_data import MarketDataService, closed_daily_end
 from evoquant.services.stock_pool import StockPoolService
 from evoquant.services.instrument_favorites import InstrumentFavoriteService
 from evoquant.services.manual_instruments import ManualInstrumentService
@@ -135,6 +135,7 @@ def register_routes(app: FastAPI) -> None:
         if market not in {Market.US, Market.CN}:
             raise HTTPException(status_code=400, detail=f"{market.value} sync is not supported yet")
         try:
+            end = closed_daily_end(market)
             provider = _provider_factory(app)(market)
             instruments = provider.sync_instruments(_index_id(market))
             if not instruments:
@@ -147,8 +148,8 @@ def register_routes(app: FastAPI) -> None:
                 provider,
                 symbols,
                 market,
-                date.today() - timedelta(days=365 * 5),
-                date.today(),
+                end - timedelta(days=365 * 5),
+                end,
             )
         except (RuntimeError, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -186,7 +187,7 @@ def register_routes(app: FastAPI) -> None:
             store = _store(app)
             master = InstrumentMaster(store)
             existing = master.list_by_market(market)
-        
+
             # 指数范围不匹配时更新，不能因小型指数池不足1000只而恢复全市场。
             expected = set(US_INDEXES if market is Market.US else CN_INDEXES)
             active = [item for item in existing if item.tradable]

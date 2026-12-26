@@ -13,7 +13,8 @@ from evoquant.services.security_lifecycle import eligible
 from evoquant.domain import Market, new_id, utc_now
 from evoquant.providers.base import MarketDataProvider
 from evoquant.services.instruments import InstrumentMaster
-from evoquant.services.market_data import MarketDataService
+from evoquant.services.kline_completeness import session_close
+from evoquant.services.market_data import MarketDataService, closed_daily_end
 from evoquant.services.listing_dates import ListingDateService
 from evoquant.storage import PostgreSQLStore, dumps, loads
 
@@ -191,9 +192,13 @@ class BarSyncJobService:
     def _present_on_session(conn, market: Market, session: date, symbols: list[str]) -> set[str]:
         if not symbols:
             return set()
+        close = session_close(market, session)
+        if close is None:
+            return set()
         return {row['symbol'] for row in conn.execute(
-            "SELECT symbol FROM market_bars WHERE market=? AND session=? AND symbol=ANY(?)",
-            (market.value, session.isoformat(), symbols),
+            """SELECT symbol FROM market_bars WHERE market=? AND session=? AND symbol=ANY(?)
+               AND updated_at::timestamptz>=?""",
+            (market.value, session.isoformat(), symbols, close),
         ).fetchall()}
 
     def create_retry_job(self, source_job_id: str, *, batch_size: int = 1) -> BarSyncJob:
@@ -291,7 +296,7 @@ class BarSyncJobService:
         before_write,
     ) -> BarSyncJob:
         job = self.get_job(job_id)
-        today = date.fromisoformat(job.scheduled_for) if job.scheduled_for else (today or date.today())
+        today = date.fromisoformat(job.scheduled_for) if job.scheduled_for else closed_daily_end(job.market, today)
         symbols = list(job.target_symbols) if job.target_symbols else self._symbols(job.market)
         with self.store.connection() as conn:
             symbols = eligible(conn, job.market, symbols, today)

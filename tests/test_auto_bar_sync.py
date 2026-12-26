@@ -135,3 +135,37 @@ def test_scheduler_upgrades_only_previous_cn_defaults_once():
     with store.connection() as conn:
         conn.execute("UPDATE schedule_configs SET run_time='20:00' WHERE market='CN'")
     assert SchedulerService(store).list_configs()[0].run_time == "20:00"
+
+
+def test_scheduled_sync_replaces_only_unclosed_cache_even_on_short_day():
+    from test_market_data import FakeProvider, _bar
+    store = PostgreSQLStore()
+    InstrumentMaster(store).upsert_many([_instrument("EARLY"), _instrument("CLOSED")])
+    day = date(2026, 11, 27)
+    data = MarketDataService(store)
+    data.sync_bars(FakeProvider([_bar("EARLY", day, 100), _bar("CLOSED", day, 110)]),
+                   ["EARLY", "CLOSED"], Market.US, day, day)
+    # 感恩节次日美股提前到 18:00 UTC 收盘，保留已取得的正式收盘价。
+    with store.connection() as conn:
+        conn.executemany("UPDATE market_bars SET updated_at=? WHERE symbol=?",
+                         [("2026-11-27T17:30:00+00:00", "EARLY"), ("2026-11-27T18:01:00+00:00", "CLOSED")])
+    provider = FakeProvider([_bar("EARLY", day, 111), _bar("CLOSED", day, 112)])
+    sync = AutoBarSyncService(store, lambda _: provider)
+    jobs = sync.run_due_once(market=Market.US, now=datetime.fromisoformat("2026-11-27T23:00:00+00:00"))
+    assert [(job.target_symbols, job.status) for job in jobs] == [(("EARLY",), "success")]
+    assert data.list_bars(Market.US, ["EARLY"], day, day)[0].close == 111
+    assert data.list_bars(Market.US, ["CLOSED"], day, day)[0].close == 110
+
+
+def test_stale_intraday_cache_cannot_turn_failed_download_into_success():
+    from test_market_data import FakeProvider, _bar
+    store = PostgreSQLStore()
+    day = date(2026, 12, 23)
+    InstrumentMaster(store).upsert_many([_instrument("EARLY")])
+    data = MarketDataService(store)
+    data.sync_bars(FakeProvider([_bar("EARLY", day, 100)]), ["EARLY"], Market.US, day, day)
+    with store.connection() as conn:
+        conn.execute("UPDATE market_bars SET updated_at=?", ("2026-12-23T16:00:00+00:00",))
+    sync = AutoBarSyncService(store, lambda _: FakeProvider([]))
+    jobs = sync.run_due_once(market=Market.US, now=datetime.fromisoformat("2026-12-23T23:00:00+00:00"))
+    assert [job.status for job in jobs] == ["failed"]
