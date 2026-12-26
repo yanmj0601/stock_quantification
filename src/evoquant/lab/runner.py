@@ -8,22 +8,39 @@ from evoquant.research.inputs import digest, fingerprint
 from . import timing
 from .artifacts import archive
 from .control import Journal, Proposal, event
-from .data import Panel, load, reference, snapshot
+from .data import load, reference, snapshot
+from .exit_rules import controlled_exit
 from .formula import calculate
-from .portfolio import run
+from .portfolio import study as portfolio_study
 from .protocol_versions import model_protocol
+from .reference_positions import reference_targets as reference_targets
 
 FEE = .0015
 
 
 def protocol(state: dict | None = None) -> str:
+    """只绑定本研究线使用的源码。评价门槛由 protocol_for 在执行协议之上单独绑定。"""
     base = Path(__file__).parent
-    paths = [base / p for p in ('data.py', 'formula.py', 'timing.py', 'control.py', 'runner.py')]
-    paths += sorted((base / 'portfolio').glob('*.py'))
-    current = fingerprint([digest(p) for p in paths])
-    if state and (state.get('track') == 'portfolio' or state.get('slot') == 'exit'):
-        return current
-    return model_protocol(current)
+    ticket = state or {}
+    track, slot = ticket.get('track', 'timing'), ticket.get('slot') or 'model'
+    # 各线共用 States 87 对照的分段、行情读取和可交易判断。特征与规则另由快照绑定。
+    files = ['data.py', 'formula.py', 'control.py', 'runner.py',
+             '../research/inputs.py', '../research/segments.py', '../research/registry.py',
+             '../services/timing_experiment.py']
+    if track == 'portfolio' and slot in ('model', 'rank'):
+        scope = 'portfolio'
+        files.extend(('reference_positions.py', 'universe.py', '../services/strength.py',
+                      '../services/research_panel.py'))
+        files.extend(str(path.relative_to(base)) for path in (base / 'portfolio').glob('*.py'))
+    elif track == 'timing' and slot in ('model', 'exit'):
+        scope = slot
+        files.append('timing.py')
+        if slot == 'exit':
+            files.extend(('reference_positions.py', 'exit_rules.py'))
+    else:
+        raise ValueError('研究线与可改范围不符')
+    current = fingerprint([scope, {name: digest(base / name) for name in files}])
+    return model_protocol(current) if scope == 'model' else current
 
 
 def qualify(track: str, metrics: dict, baseline: dict, eligible: bool,
@@ -52,52 +69,6 @@ def qualify(track: str, metrics: dict, baseline: dict, eligible: bool,
     return reasons
 
 
-def _reference_positions(panel: Panel, ref: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-    """次开只处理前一日的指令。停牌时撤单，不撤销更早已经成交的持仓。"""
-    if not ref.index.equals(panel.close.index) or not ref.columns.equals(panel.close.columns):
-        raise ValueError('基线指令与训练行情未对齐')
-    live = np.isfinite(panel.close.values) & (panel.volume.values > 0)
-    orders = ref.to_numpy(dtype=float)
-    held = np.zeros_like(orders)
-    for i in range(1, len(held)):
-        traded = live[i] & live[i - 1] & np.isfinite(orders[i - 1])
-        held[i] = np.where(traded, orders[i - 1], held[i - 1])
-    return live, held
-
-
-def reference_targets(panel: Panel, ref: pd.DataFrame) -> pd.DataFrame:
-    """组合过滤只读收盘时已知的当日新意图或实际延续的目标。"""
-    live, held = _reference_positions(panel, ref)
-    return ref.where(ref.notna(), held).where(live)
-
-
-def controlled_exit(panel: Panel, ref: pd.DataFrame, formula: pd.DataFrame, *,
-                    stop: float | None = None) -> pd.DataFrame:
-    """只允许提前退出。卖单实际成交后，等基线结束这一段持仓才能重新入场。"""
-    if not formula.index.equals(ref.index) or not formula.columns.equals(ref.columns):
-        raise ValueError('退出公式与基线未对齐')
-    live, held = _reference_positions(panel, ref)
-    orders = ref.to_numpy(dtype=float, copy=True)
-    orders[~live] = np.nan
-    basis = np.zeros(orders.shape[1])
-    trigger = formula.to_numpy(dtype=float) > 0
-    opening, close = panel.open.values, panel.close.values
-    for i, active in enumerate(live):
-        if i:
-            pending = orders[i - 1]
-            bought = active & (pending > 0) & (basis == 0)
-            basis[bought] = opening[i, bought]
-            basis[active & (pending == 0)] = 0
-        invested = basis > 0
-        # 已经提前退出时，基线的加仓不能变成第二次建仓。撤单不切换阶段。
-        orders[i, (held[i] > 0) & ~invested] = np.nan
-        sell = trigger[i]
-        if stop is not None:
-            sell = sell | (close[i] <= basis * (1 - stop))
-        orders[i, active & invested & sell] = 0.
-    return pd.DataFrame(orders, index=ref.index, columns=ref.columns)
-
-
 class Engine:
     def __init__(self, root: Path, history: Path | None = None):
         self.identity = snapshot(root, history)
@@ -118,16 +89,10 @@ class Engine:
         track = s['track']
         value = calculate(panel, proposal.formula)
         if s['track'] == 'portfolio':
-            config = dict(rebalance=proposal.rebalance, max_positions=proposal.max_positions)
-            overlay = reference_targets(panel, self.signals) if proposal.overlay else None
-            report = run(panel, config, overlay, scores=value)
-            if panel.members is not None:
-                report['limitations'].append('历史成员与冻结训练股取交集，退市覆盖完整性仍需核验')
-            if track not in self.baselines:
-                self.baselines[track] = run(panel)['metrics']
-            if proposal.overlay:
-                report['without_timing'] = report['groups']['G']
-            return report, self.baselines[track], None
+            report, base, result = portfolio_study.evaluate(
+                panel, proposal, value, self.signals if proposal.overlay else None, self.baselines.get(track))
+            self.baselines[track] = base
+            return report, base, result
 
         if track not in self.baselines:
             base = timing.simulate(panel, self.signals, FEE, sparse=True)

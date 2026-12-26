@@ -10,8 +10,8 @@ from ..data import snapshot
 from ..runner import Engine, protocol
 from ..protocol_versions import model_protocol
 from ..timing import Replay
-from .batch import _profile, reference_account
 from .measures import Market
+from .profile import _profile, reference_account
 from .rules import RULES, judge
 
 
@@ -27,7 +27,9 @@ def protocol_for(state: dict) -> str:
         return protocol(state)
     if state['evaluation'] != 'v2' or state['track'] != 'timing':
         raise ValueError('仅单股课题支持 V2')
-    code = {p.name: digest(p) for p in Path(__file__).parent.glob('*.py')}
+    # 离线批量汇总、组合归因和归档浏览不参与交易或 V2 评分。
+    folder = Path(__file__).parent
+    code = {name: digest(folder / name) for name in ('study.py', 'profile.py', 'measures.py', 'rules.py')}
     current = fingerprint([protocol(state), 'v2', code, state['max_drawdown'], state['min_improvement']])
     return model_protocol(current) if state.get('slot') == 'model' else current
 

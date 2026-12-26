@@ -1,5 +1,4 @@
 """核对课题、归档和行情，按原始成交重建账户。完全独立于训练、审批和发布。"""
-from hashlib import sha256
 import json
 import logging
 from pathlib import Path
@@ -15,8 +14,9 @@ from ..control import Journal, key
 from ..data import Panel, snapshot
 from ..portfolio.metrics import measure
 from ..runner import Engine, FEE, protocol, qualify
-from .measures import Market, analyze
-from .rules import RULES, judge, score
+from .measures import Market
+from .profile import _profile, reference_account
+from .rules import RULES, judge
 
 LOGGER = logging.getLogger(__name__)
 
@@ -83,21 +83,6 @@ def reconstruct(p: Panel, folder: Path, doc: dict) -> timing.Replay:
     return r
 
 
-def _profile(m: Market, r: timing.Replay, ref: timing.Replay, base: dict, stress: dict) -> dict:
-    d = timing.diagnostics(m.p, r)
-    wins = sum(a['net_return'] > b['net_return'] for a, b in zip(d['folds'], base['folds'], strict=True))
-    profile = analyze(m, r, ref)
-    metrics = dict(**d['metrics'], **profile['metrics'], relative_wins=int(wins),
-                   price_missed=d['breakdown'].get('exit_errors'),
-                   price_sample=d['breakdown']['exit_samples_5'])
-    for k in ('zero', 'double'):
-        metrics[f'annual_{k}'] = float((1 + stress[k]) ** (252 / len(r.equity)) - 1)
-    path = sha256(r.equity.astype('<f8', copy=False).tobytes())
-    path.update(r.exposure.astype('<f8', copy=False).tobytes())
-    profile.update(metrics=metrics, folds=d['folds'], path_digest=path.hexdigest())
-    return profile
-
-
 def _portfolio(p: Panel, s: dict, doc: dict) -> dict:
     cfg, curve = doc['config'], doc['curve']
     days = [r['session'] for r in curve]
@@ -153,29 +138,25 @@ def _inventory(log: Journal) -> list[dict]:
     return states
 
 
-def reference_account(engine: Engine, m: Market) -> tuple[timing.Replay, dict, dict]:
-    """离线重评与研究课题共用同一套基线成交及压力测试。"""
-    r = timing.simulate(m.p, engine.signals, FEE, sparse=True)
-    base = timing.diagnostics(m.p, r)
-    stress = {name: float(timing.simulate(m.p, engine.signals, rate, sparse=True).equity[-1].mean()-1)
-              for name, rate in (('zero', 0.), ('double', FEE*2))}
-    reference = _profile(m, r, r, base, stress)
-    reference.update(score(reference['metrics'], reference['metrics']))
-    return r, base, reference
+def _evaluation_protocols(states: list[dict]) -> tuple[str, str, dict[str, str]]:
+    """重评始终重建单股对照，另行绑定评分代码和本批涉及的各课题执行协议。"""
+    from .study import protocol_for
+
+    code = fingerprint({x.name: digest(x) for x in Path(__file__).parent.glob('*.py')})
+    return protocol(), code, {s['id']: protocol_for(s) for s in states}
 
 
 def evaluate(engine: Engine, log: Journal) -> dict:
-    from .study import protocol_for
-
     states = _inventory(log)
-    identity, current = engine.identity, protocol()
-    code = fingerprint({x.name: digest(x) for x in Path(__file__).parent.glob('*.py')})
+    identity = engine.identity
+    current, code, protocols = _evaluation_protocols(states)
     m = Market(engine.panel)
     LOGGER.info('重建 States 87 训练账户，共 %d 个课题', len(states))
     r, base, reference = reference_account(engine, m)
     bm = reference['metrics']
     rows = []
     for s in states:
+        matches = s['protocol'] == protocols[s['id']]
         for n, row in enumerate(s['rounds'], 1):
             name, v = s['id'], row['version']
             LOGGER.info('核对并重评 %s R%d %s', name, n, v)
@@ -188,7 +169,7 @@ def evaluate(engine: Engine, log: Journal) -> dict:
                 _verify(dict(price_missed=doc['breakdown'].get('exit_errors')), result['metrics'])
                 overrides = {k: s[k] for k in ('max_drawdown', 'min_improvement')} if s['evaluation'] == 'v2' else {}
                 result.update(judge(result['metrics'], bm, research_only=doc.get('research_only', False), **overrides))
-                if s['evaluation'] == 'v2' and s['protocol'] == protocol_for(s):
+                if s['evaluation'] == 'v2' and matches:
                     if fingerprint(result) != fingerprint(doc['evaluation_v2']):
                         raise ValueError('归档和离线重评的 V2 能力档案不一致')
                 del account
@@ -198,13 +179,13 @@ def evaluate(engine: Engine, log: Journal) -> dict:
                 raise ValueError('未知研究类型')
             result.update(id=f'{name}/R{n}', study=name, version=v, track=s['track'],
                           hypothesis=row['hypothesis'], artifact=row['artifact'],
-                          archived_protocol=s['protocol'], current_protocol=s['protocol'] == protocol_for(s),
+                          archived_protocol=s['protocol'], current_protocol=matches,
                           research_only=doc.get('research_only', False), old_qualified=row['qualified'],
                           old_reasons=row['reasons'], selected=s['selected'] == v)
             rows.append(result)
             del doc
     if (states != _inventory(log) or snapshot(engine.root, engine.history) != identity
-            or protocol() != current):
+            or _evaluation_protocols(states) != (current, code, protocols)):
         raise RuntimeError('复算期间训练清单、快照或协议变化，停止出榜')
     rank(rows)
     return dict(schema='lab-evaluation-v2', snapshot=identity, protocol=current, evaluator=code,
