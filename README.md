@@ -30,7 +30,7 @@ uv run python tools/run_research_study.py list
 
 在研究中心搜索 `staged-recovery` 查看[分阶段恢复仓位与数据影响](docs/分阶段恢复仓位与数据影响.md)。运行 `uv run python tools/run_staged_recovery.py` 可复验四组策略。[训练数据核查](docs/训练数据修复队列.md)只列候选，不回填行情。
 
-历史成分清单通过 `uv run python tools/universe_history.py check 文件.jsonl --market US` 预检，另有 import 和 export 两个子命令。先核对[数据格式与已知日](docs/数据库设计文档.md#universe-history)。缺历史资料的组合只能做固定股票池诊断。
+历史成分清单通过 `uv run python tools/universe_history.py check 文件.jsonl --market US` 预检，另有 import 和 export 两个子命令。先核对[数据格式与已知日](docs/数据库设计文档.md#universe-history)。缺历史资料的组合只能做固定股票池诊断。用 `uv run python tools/plan_training_repairs.py --audit-history` 生成[历史资料缺口报告](docs/历史资料缺口核验.md)，可指定成分、事件、行情旁证和到账文件逐项核对。
 
 用 `uv run python tools/evaluate_studies_v2.py` 对[历史训练版本做 V2 离线重评](docs/单股评价体系V2与历史重评.md)，生成跨课题比较表和逐版本能力档案，保留研究中心原有准入和锁定。
 

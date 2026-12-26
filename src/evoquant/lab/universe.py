@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=256)]
 Ticker = Annotated[str, StringConstraints(pattern=r'^[A-Z0-9][A-Z0-9.-]{0,29}$')]
+UNKNOWN = {'nan', 'n/a', 'null', 'none', 'unknown', '未知', '未分类', '不详', '-', '--'}
 
 
 class Constituent(BaseModel):
@@ -34,8 +35,10 @@ class Constituent(BaseModel):
     def validate_member(self) -> Self:
         if self.delisted_on and self.delisted_on <= self.listed_on:
             raise ValueError('退市日必须晚于上市日')
-        if self.sector.casefold() in {'nan', 'n/a', 'null', 'unknown', '未知', '未分类', '-'}:
+        if self.sector.casefold() in UNKNOWN:
             raise ValueError('缺少真实行业归属')
+        if self.security_id.casefold() in UNKNOWN or self.index_membership.casefold() in UNKNOWN:
+            raise ValueError('缺少证券身份或指数归属')
         return self
 
 
@@ -51,6 +54,10 @@ class Snapshot(BaseModel):
 
     @model_validator(mode='after')
     def validate_snapshot(self) -> Self:
+        if self.source.casefold() in UNKNOWN or self.classification.casefold() in UNKNOWN:
+            raise ValueError('缺少来源或行业分类版本')
+        if self.source.casefold() in {'observed', 'prior', 'sec_nport_etf_holdings'}:
+            raise ValueError('当前名单或基金持仓观测不能充当历史指数成分')
         if self.valid_through < max(self.effective_on, self.known_on):
             raise ValueError('无有效且已知的历史区间')
         for key in ('symbol', 'security_id', 'column'):
@@ -87,9 +94,9 @@ def read_snapshots(path: Path, market: str = 'US') -> Iterator[Snapshot]:
         raise ValueError('历史成分文件为空')
 
 
-def load_history(path: Path, dates: pd.Index, symbols: pd.Index, *,
-                 market: str = 'US', coverage: list[dict] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """每个收盘日只采用已生效、已知的最新整份快照，修订按当时可见版本覆盖。"""
+def history_grid(path: Path, dates: pd.Index, symbols: pd.Index, *,
+                 market: str = 'US') -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """供严格加载和缺口核验共用。只选收盘时生效且已知的最新完整版本。"""
     if (dates.empty or symbols.empty or not dates.is_unique or not dates.is_monotonic_increasing
             or not symbols.is_unique or any(not isinstance(s, str) or not s for s in symbols)):
         raise ValueError('日期应严格递增，行情列应唯一且非空')
@@ -131,6 +138,16 @@ def load_history(path: Path, dates: pd.Index, symbols: pd.Index, *,
             if item.delisted_on:
                 unavailable |= days[rows] >= item.delisted_on.toordinal()
             labels[rows[unavailable], column] = ''
+    # 已过期的新版本可能覆盖仍在有效期的旧版本。资料核验不能沿用旧行。
+    labels[~covered] = ''
+    totals[~covered] = 0
+    return covered, totals, labels
+
+
+def load_history(path: Path, dates: pd.Index, symbols: pd.Index, *,
+                 market: str = 'US', coverage: list[dict] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """正式回放需要每个交易日都有当时可知且与训练股有交集的快照。"""
+    covered, totals, labels = history_grid(path, dates, symbols, market=market)
     if not covered.all():
         raise ValueError(f'历史快照未覆盖交易日 {dates[np.flatnonzero(~covered)[0]]}')
     members = labels != ''

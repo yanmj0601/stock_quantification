@@ -16,7 +16,7 @@ import numpy as np
 from pydantic import BaseModel, ConfigDict, HttpUrl, TypeAdapter
 
 from evoquant.lab.data import DEFAULT_ROOT
-from evoquant.research.inputs import digest, fingerprint, save
+from evoquant.research.inputs import fingerprint, save
 from evoquant.research.registry import read_manifest
 
 LOGGER = logging.getLogger(__name__)
@@ -168,8 +168,11 @@ def build(window: Path, *, backups: list[Path] | None = None, events: Path | Non
     if any(not folder.is_dir() for folder in folders):
         raise ValueError('本地备份目录不存在')
     evidence = {}
+    event_hash = None
     if events:
-        for event in TypeAdapter(list[TerminalEvent]).validate_json(events.read_bytes()):
+        raw_events = events.read_bytes()
+        event_hash = sha256(raw_events).hexdigest()
+        for event in TypeAdapter(list[TerminalEvent]).validate_json(raw_events):
             if event.symbol not in symbols or event.symbol in evidence:
                 raise ValueError('事件代码重复或不在训练组')
             evidence[event.symbol] = event
@@ -197,7 +200,7 @@ def build(window: Path, *, backups: list[Path] | None = None, events: Path | Non
                    candidate_sessions=sum(row['candidate_sessions'] for row in by_kind.values()),
                    terminal=Counter(r['evidence']['review'] for r in queue if 'evidence' in r))
     return dict(window=[days[0], days[-1]], manifest=fingerprint(manifest), prices=manifest['data_sha256'],
-                events=digest(events) if events else None, summary=summary, queue=queue, candidates=candidates)
+                events=event_hash, summary=summary, queue=queue, candidates=candidates)
 
 
 def write_queue(path: Path, report: dict) -> None:
@@ -215,8 +218,30 @@ if __name__ == '__main__':
     parser.add_argument('--window', type=Path, default=DEFAULT_ROOT)
     parser.add_argument('--backup', type=Path, action='append', help='单股 JSON 或 GZIP 备份目录，可重复')
     parser.add_argument('--events', type=Path, help='仅用于提前终止核对的事件 JSON 文件')
-    parser.add_argument('--output', type=Path, default=Path('var/lab-data/repair-queue.json'))
+    parser.add_argument('--output', type=Path, help='只写新文件，允许复查内容相同的报告')
+    parser.add_argument('--audit-history', action='store_true', help='输出历史资料缺口报告，不改写修复队列')
+    parser.add_argument('--history', type=Path, help='本地历史成分和行业完整快照 JSONL')
+    parser.add_argument('--index-changes', type=Path, help='单股指数增删公告 JSON，不替代完整快照')
+    parser.add_argument('--quote-checks', type=Path, help='提前结束后同代码的正成交量旁证，仅供排查')
+    parser.add_argument('--settlements', type=Path, help='独立到账证明 JSON，不直接结算')
     args = parser.parse_args()
+    if not args.audit_history and any((args.history, args.index_changes, args.settlements, args.quote_checks)):
+        parser.error('历史资料核验需要 --audit-history')
+    if args.settlements and not args.events:
+        parser.error('到账记录须与 --events 一并核验')
     report = build(args.window, backups=args.backup, events=args.events)
-    write_queue(args.output, report)
-    LOGGER.info('已生成 %s，%s', args.output, json.dumps(report['summary'], ensure_ascii=False))
+    if args.audit_history:
+        from evoquant.lab.history_gaps import audit_history
+
+        report = audit_history(read_manifest(args.window), report, history=args.history, events=args.events,
+                               index_changes=args.index_changes, settlements=args.settlements,
+                               quote_checks=args.quote_checks)
+        output = args.output or Path('var/lab-data/history-gaps.json')
+        summary = dict(matched_sessions=report['history']['matched_sessions'],
+                       changes=report['index_changes']['in_window'], events=report['event_counts'],
+                       settlements=report['settlement_counts'], follow_up=report['follow_up_counts'])
+    else:
+        output = args.output or Path('var/lab-data/repair-queue.json')
+        summary = report['summary']
+    write_queue(output, report)
+    LOGGER.info('已生成 %s，%s', output, json.dumps(summary, ensure_ascii=False))

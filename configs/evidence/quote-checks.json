@@ -1,0 +1,50 @@
+[
+  {
+    "symbol": "EMN",
+    "issuer": "Eastman Chemical Company",
+    "session": "2026-12-18",
+    "checked_on": "2026-12-26",
+    "positive_volume": true,
+    "source": "https://stockanalysis.com/stocks/emn/history/"
+  },
+  {
+    "symbol": "ESAB",
+    "issuer": "ESAB Corporation",
+    "session": "2026-12-18",
+    "checked_on": "2026-12-26",
+    "positive_volume": true,
+    "source": "https://stockanalysis.com/stocks/esab/history/"
+  },
+  {
+    "symbol": "FNF",
+    "issuer": "Fidelity National Financial, Inc.",
+    "session": "2026-12-18",
+    "checked_on": "2026-12-26",
+    "positive_volume": true,
+    "source": "https://stockanalysis.com/stocks/fnf/history/"
+  },
+  {
+    "symbol": "NJR",
+    "issuer": "New Jersey Resources Corporation",
+    "session": "2026-12-18",
+    "checked_on": "2026-12-26",
+    "positive_volume": true,
+    "source": "https://stockanalysis.com/stocks/njr/history/"
+  },
+  {
+    "symbol": "NSSC",
+    "issuer": "Napco Security Technologies, Inc.",
+    "session": "2026-12-18",
+    "checked_on": "2026-12-26",
+    "positive_volume": true,
+    "source": "https://stockanalysis.com/stocks/nssc/history/"
+  },
+  {
+    "symbol": "VSTS",
+    "issuer": "Vestis Corporation",
+    "session": "2026-12-18",
+    "checked_on": "2026-12-26",
+    "positive_volume": true,
+    "source": "https://stockanalysis.com/stocks/vsts/history/"
+  }
+]

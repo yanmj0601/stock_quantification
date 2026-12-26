@@ -198,7 +198,7 @@ git diff --check
 ### 分阶段恢复与数据敏感性
 
 `uv run python tools/run_staged_recovery.py` 仅运行[四组分阶段回补诊断](docs/分阶段恢复仓位与数据影响.md)。`staged(...)` 是独立协议的方案标识。必须保留 C 组首次入场、实际成交推进、停牌撤单和重新预热。分组筛查、尾部归零和同日止损后表现只在回放后计算。
-`tools/plan_training_repairs.py` 创建[修复队列](docs/训练数据修复队列.md)，`tools/audit_industry_evidence.py` 输出[申报行核对](docs/行业证据交叉核对.md)。两者均离线执行，备份和事件仅供人工核查，不作为信号、选优或自动结算依据。
+`tools/plan_training_repairs.py` 创建[修复队列](docs/训练数据修复队列.md)，加 `--audit-history` 可[核验时点名单、公司行动和到账资料](docs/历史资料缺口核验.md)。`tools/audit_industry_evidence.py` 输出[申报行核对](docs/行业证据交叉核对.md)。两者均离线执行，备份和事件仅供人工核查，不作为信号、选优或自动结算依据。
 
 ### V2 单股研究
 
