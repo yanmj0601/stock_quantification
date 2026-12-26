@@ -123,9 +123,10 @@ def _issues(symbol: str, days: list[str], bars: np.ndarray, meta: dict, event: T
     return rows
 
 
-def _backup_rows(folder: Path, symbol: str, sessions: dict[str, str]) -> list[dict]:
+def _backup_rows(folder: Path, symbol: str, sessions: dict[str, str], *,
+                 reference: dict[str, tuple[float, float]] | None = None) -> tuple[list[dict], list[dict]]:
     # 只读取显式目录中的单股备份。原始行情和文件的摘要用于追溯，不生成任何替换指令。
-    candidates = []
+    candidates, checks = [], []
     for ext in ('.json.gz', '.gz', '.json'):
         path = folder / (symbol + ext)
         if not path.is_file() or path.is_symlink():
@@ -135,9 +136,11 @@ def _backup_rows(folder: Path, symbol: str, sessions: dict[str, str]) -> list[di
         data = json.loads(gzip.decompress(raw) if ext.endswith('.gz') else raw)
         bars = data['bars'] if isinstance(data, dict) else data
         used = set()
+        overlaps = {}
+        tails = Counter()
         for row in bars:
             day = row['session']
-            if day not in sessions:
+            if day not in sessions and (not reference or day not in reference):
                 continue
             if row['symbol'] != symbol or row['market'] != 'US' or day in used:
                 raise ValueError(f'{symbol} {day} 备份标的或日期不唯一')
@@ -151,13 +154,30 @@ def _backup_rows(folder: Path, symbol: str, sessions: dict[str, str]) -> list[di
             opening, high, low, close, volume = values
             if not 0 < low <= min(opening, close) <= max(opening, close) <= high or volume <= 0:
                 continue
-            candidates.append(dict(symbol=symbol, session=day, kind=sessions[day], source=row['source'],
+            source = row['source']
+            if reference and day in reference:
+                base_close, base_volume = reference[day]
+                overlaps.setdefault(source, []).append((day, base_close / close, volume == base_volume))
+                continue
+            if reference is not None and sessions[day] == 'early_end':
+                tails[source] += 1
+            candidates.append(dict(symbol=symbol, session=day, kind=sessions[day], source=source,
                                    backup=folder.name, file=path.name, file_sha256=file_hash,
                                    status='verify_identity_and_adjustment'))
-    return candidates
+        # 按文件及来源分开核对最近 20 个共同有量日。价比变化不能用单个最新比例掩盖。
+        for source, count in sorted(tails.items()):
+            common = sorted(overlaps.get(source, []))[-20:]
+            ratios = [r[1] for r in common]
+            checks.append(dict(symbol=symbol, backup=folder.name, file=path.name, file_sha256=file_hash,
+                               source=source, candidate_sessions=count, common_sessions=len(common),
+                               first=common[0][0] if common else None, last=common[-1][0] if common else None,
+                               min_close_ratio=min(ratios, default=None), max_close_ratio=max(ratios, default=None),
+                               equal_volume_sessions=sum(int(r[2]) for r in common)))
+    return candidates, checks
 
 
-def build(window: Path, *, backups: list[Path] | None = None, events: Path | None = None) -> dict:
+def build(window: Path, *, backups: list[Path] | None = None, events: Path | None = None,
+          compare_tail: bool = False) -> dict:
     """仅将同一训练组和同一窗口内的资料放入待核清单。"""
     manifest = read_manifest(window)
     days, symbols = manifest['session_dates'], manifest['symbol_split']['train']
@@ -178,7 +198,7 @@ def build(window: Path, *, backups: list[Path] | None = None, events: Path | Non
             evidence[event.symbol] = event
 
     prices = _training_prices(window / 'inputs/us-repaired.csv', days, symbols)
-    queue, candidates = [], []
+    queue, candidates, checks = [], [], []
     index = {d: i for i, d in enumerate(days)}
     for symbol, bars in zip(symbols, prices, strict=True):
         issues = _issues(symbol, days, bars, manifest['coverage'][symbol], evidence.get(symbol))
@@ -186,8 +206,13 @@ def build(window: Path, *, backups: list[Path] | None = None, events: Path | Non
         sessions = {day: row['kind'] for row in issues if 'sessions' in row
                     for day in days[index[row['start']]:index[row['end']] + 1]}
         if sessions:
+            reference = None
+            if compare_tail and 'early_end' in sessions.values():
+                reference = {days[i]: (float(bars[i, 1]), float(bars[i, 2])) for i in np.flatnonzero(bars[:, 2] > 0)}
             for folder in folders:
-                candidates.extend(_backup_rows(folder, symbol, sessions))
+                matched, comparisons = _backup_rows(folder, symbol, sessions, reference=reference)
+                candidates.extend(matched)
+                checks.extend(comparisons)
     queue.sort(key=lambda e: (e['priority'], e['symbol'], e['start'], e['kind']))
     by_kind = {}
     for kind in ACTIONS:
@@ -199,8 +224,11 @@ def build(window: Path, *, backups: list[Path] | None = None, events: Path | Non
                    tradable=int((prices[:, :, 2] > 0).sum()), issues=by_kind,
                    candidate_sessions=sum(row['candidate_sessions'] for row in by_kind.values()),
                    terminal=Counter(r['evidence']['review'] for r in queue if 'evidence' in r))
-    return dict(window=[days[0], days[-1]], manifest=fingerprint(manifest), prices=manifest['data_sha256'],
-                events=event_hash, summary=summary, queue=queue, candidates=candidates)
+    report = dict(window=[days[0], days[-1]], manifest=fingerprint(manifest), prices=manifest['data_sha256'],
+                  events=event_hash, summary=summary, queue=queue, candidates=candidates)
+    if compare_tail:
+        report['backup_checks'] = checks
+    return report
 
 
 def write_queue(path: Path, report: dict) -> None:
@@ -229,7 +257,7 @@ if __name__ == '__main__':
         parser.error('历史资料核验需要 --audit-history')
     if args.settlements and not args.events:
         parser.error('到账记录须与 --events 一并核验')
-    report = build(args.window, backups=args.backup, events=args.events)
+    report = build(args.window, backups=args.backup, events=args.events, compare_tail=args.audit_history)
     if args.audit_history:
         from evoquant.lab.history_gaps import audit_history
 

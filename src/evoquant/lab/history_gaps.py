@@ -201,6 +201,7 @@ def audit_history(manifest: dict, queue: dict, *, history: Path | None = None, e
             follow_up = 'investigate_event'
         terminals.append(dict(symbol=symbol, last_quote_on=row['last_quote_on'], last_trade_on=row['last_trade_on'],
                               quote_check=checks.get(symbol), backup_sessions=len(backup_days[symbol]),
+                              backup_checks=[c for c in queue.get('backup_checks', []) if c['symbol'] == symbol],
                               missing_sessions=row['sessions'], follow_up=follow_up,
                               event_review=evidence['review'], event=evidence, settlement_review=status,
                               receipt=receipt.model_dump(mode='json') if receipt else None))

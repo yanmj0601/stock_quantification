@@ -212,3 +212,47 @@ def test_later_quote_must_reference_the_actual_training_gap(tmp_path, patch):
                positive_volume=True, source='https://example.org/quote')
     with pytest.raises(ValueError):
         audit(tmp_path, quote_checks=records(tmp_path, 'quotes.json', dict(row, **patch)))
+
+
+def test_terminal_backups_compare_only_shared_trading_days_and_matching_source(tmp_path):
+    from evoquant.lab.history_gaps import audit_history
+
+    source = freeze(tmp_path)
+    original = source.read_bytes()
+    manifest = json.loads((source.parent / 'manifest.json').read_bytes())
+    row = dict(symbol='ABC', market='US', adjusted=True, suspended=False, volume=1,
+               open=10, high=10, low=10, close=10, source='one')
+    backup = tmp_path / 'backup'
+    backup.mkdir()
+    # 无量、停牌、来源不同的重叠日期，不能混入该来源的复权价与成交量对比。
+    records(backup, 'ABC.json', dict(row, session=DAYS[7]), dict(row, session=DAYS[6]),
+            dict(row, session=DAYS[5], close=8, low=8, volume=2),
+            dict(row, session=DAYS[4], source='other'), dict(row, session=DAYS[2]),
+            dict(row, session=DAYS[1]))
+    regular = build(tmp_path, backups=[backup])
+    checked = build(tmp_path, backups=[backup], compare_tail=True)
+    assert checked['candidates'] == regular['candidates']
+    assert 'backup_checks' not in regular
+    report = audit_history(manifest, checked)
+    terminal, = report['terminals']
+    check, = terminal['backup_checks']
+    assert check['source'] == 'one' and check['candidate_sessions'] == 2
+    assert check['common_sessions'] == 2
+    assert check['first'] == DAYS[1] and check['last'] == DAYS[5]
+    assert (check['min_close_ratio'], check['max_close_ratio']) == (1., 1.25)
+    assert check['equal_volume_sessions'] == 1
+    assert check['file_sha256'] == regular['candidates'][0]['file_sha256']
+    assert source.read_bytes() == original
+
+
+def test_terminal_backup_without_shared_price_is_explicit(tmp_path):
+    freeze(tmp_path)
+    backup = tmp_path / 'backup'
+    backup.mkdir()
+    records(backup, 'ABC.json', dict(symbol='ABC', market='US', adjusted=True, suspended=False, volume=1,
+                                     session=DAYS[6], open=10, high=10, low=10, close=10, source='one'))
+    queue = build(tmp_path, backups=[backup], compare_tail=True)
+    check, = queue['backup_checks']
+    assert check['common_sessions'] == 0
+    assert check['min_close_ratio'] is None and check['max_close_ratio'] is None
+    assert check['first'] is None and check['last'] is None
