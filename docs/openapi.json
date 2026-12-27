@@ -1230,6 +1230,107 @@
         ]
       }
     },
+    "/api/research-topics/{topic_id}/experiments": {
+      "get": {
+        "summary": "List Experiments",
+        "operationId": "list_experiments_api_research_topics__topic_id__experiments_get",
+        "parameters": [
+          {
+            "name": "topic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Topic Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExperimentSummary"
+                  },
+                  "title": "Response List Experiments Api Research Topics  Topic Id  Experiments Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/research-topics/{topic_id}/experiments/{experiment_id}": {
+      "get": {
+        "summary": "Read Experiment",
+        "operationId": "read_experiment_api_research_topics__topic_id__experiments__experiment_id__get",
+        "parameters": [
+          {
+            "name": "topic_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Topic Id"
+            }
+          },
+          {
+            "name": "experiment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Experiment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Publication"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/paper-accounts": {
       "get": {
         "summary": "Paper Accounts",
@@ -1382,6 +1483,65 @@
           },
           "403": {
             "description": "仅管理员可启停"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/paper-accounts/{key}/alerts/{alert_id}/topic": {
+      "post": {
+        "summary": "Investigate Alert",
+        "operationId": "investigate_alert_api_paper_accounts__key__alerts__alert_id__topic_post",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "alert_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Alert Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopicLink"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "仅管理员可创建课题"
+          },
+          "404": {
+            "description": "提醒不存在"
           },
           "422": {
             "description": "Validation Error",
@@ -1681,6 +1841,10 @@
             ],
             "title": "Last Session"
           },
+          "open_alerts": {
+            "type": "integer",
+            "title": "Open Alerts"
+          },
           "checked_at": {
             "anyOf": [
               {
@@ -1747,6 +1911,7 @@
           "status",
           "message",
           "last_session",
+          "open_alerts",
           "checked_at",
           "changed_at",
           "changed_by",
@@ -1804,6 +1969,68 @@
           "note"
         ],
         "title": "Action"
+      },
+      "Alert": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "occurrences": {
+            "type": "integer",
+            "title": "Occurrences"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "opened_at": {
+            "type": "string",
+            "title": "Opened At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "occurrences",
+          "message",
+          "opened_at",
+          "updated_at",
+          "resolved_at",
+          "topic_id"
+        ],
+        "title": "Alert"
       },
       "BarSyncJobCreate": {
         "properties": {
@@ -1994,6 +2221,173 @@
           "raw_fields"
         ],
         "title": "DataHealthOverview"
+      },
+      "Experiment": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^exp_[a-f0-9]{12}$",
+            "title": "Id"
+          },
+          "topic_id": {
+            "type": "string",
+            "pattern": "^topic_[a-f0-9]{12}$",
+            "title": "Topic Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 140,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "hypothesis": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Hypothesis"
+          },
+          "command": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Command"
+          },
+          "sample": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Sample"
+          },
+          "limitations": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Limitations",
+            "default": ""
+          },
+          "bottleneck": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Bottleneck",
+            "default": ""
+          },
+          "next_step": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Next Step",
+            "default": ""
+          },
+          "strategy_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Key"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "propertyNames": {
+              "maxLength": 140,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 100,
+            "minProperties": 1,
+            "title": "Inputs"
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Revision"
+          },
+          "files": {
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "propertyNames": {
+              "maxLength": 140,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 300,
+            "title": "Files"
+          },
+          "report": {
+            "type": "string",
+            "maxLength": 100000,
+            "minLength": 1,
+            "title": "Report"
+          },
+          "results": {
+            "$ref": "#/components/schemas/Results"
+          },
+          "attachments": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "maxLength": 140,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 10,
+            "title": "Attachments"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "topic_id",
+          "title",
+          "hypothesis",
+          "command",
+          "sample",
+          "inputs",
+          "revision",
+          "files",
+          "report",
+          "results"
+        ],
+        "title": "Experiment"
+      },
+      "ExperimentSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "digest": {
+            "type": "string",
+            "title": "Digest"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "seq",
+          "title",
+          "created_at",
+          "digest"
+        ],
+        "title": "ExperimentSummary"
       },
       "Fill": {
         "properties": {
@@ -2526,6 +2920,39 @@
         ],
         "title": "Note"
       },
+      "Observation": {
+        "properties": {
+          "session": {
+            "type": "string",
+            "format": "date",
+            "title": "Session"
+          },
+          "equity": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Equity"
+          },
+          "benchmark": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benchmark"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "session",
+          "equity"
+        ],
+        "title": "Observation"
+      },
       "Order": {
         "properties": {
           "symbol": {
@@ -2810,8 +3237,52 @@
         ],
         "title": "Position"
       },
+      "Publication": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "digest": {
+            "type": "string",
+            "title": "Digest"
+          },
+          "experiment": {
+            "$ref": "#/components/schemas/Experiment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "seq",
+          "title",
+          "created_at",
+          "digest",
+          "experiment"
+        ],
+        "title": "Publication"
+      },
       "Report": {
         "properties": {
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            },
+            "type": "array",
+            "title": "Alerts"
+          },
           "account": {
             "$ref": "#/components/schemas/Account"
           },
@@ -2859,6 +3330,7 @@
         },
         "type": "object",
         "required": [
+          "alerts",
           "account",
           "day",
           "curve",
@@ -2867,6 +3339,87 @@
           "metrics"
         ],
         "title": "Report"
+      },
+      "Results": {
+        "properties": {
+          "metrics": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "maxLength": 1000
+                }
+              ]
+            },
+            "propertyNames": {
+              "maxLength": 140,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 60,
+            "title": "Metrics"
+          },
+          "curve": {
+            "items": {
+              "$ref": "#/components/schemas/Observation"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "title": "Curve"
+          },
+          "sensitivity": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                ]
+              },
+              "propertyNames": {
+                "maxLength": 140,
+                "minLength": 1
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Sensitivity"
+          },
+          "examples": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                ]
+              },
+              "propertyNames": {
+                "maxLength": 140,
+                "minLength": 1
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Examples"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Results"
       },
       "ScheduleUpdate": {
         "properties": {
@@ -3317,6 +3870,19 @@
           "notes"
         ],
         "title": "TopicDetail"
+      },
+      "TopicLink": {
+        "properties": {
+          "topic_id": {
+            "type": "string",
+            "title": "Topic Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "topic_id"
+        ],
+        "title": "TopicLink"
       },
       "TopicSummary": {
         "properties": {

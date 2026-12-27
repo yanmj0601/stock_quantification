@@ -2,6 +2,7 @@
 from datetime import date
 
 from evoquant.services.paper_runtime import definition
+from evoquant.services.paper_alerts import recent_alerts
 from evoquant.storage import PostgreSQLStore, dumps, loads
 from evoquant.strategies import CATALOG
 
@@ -13,7 +14,10 @@ class PaperReports:
     def accounts(self) -> list[dict]:
         with self.store.connection() as conn:
             stored = {row['strategy_key']: dict(row) for row in conn.execute("""
-                SELECT a.*,d.equity,d.daily_return FROM paper_accounts a LEFT JOIN paper_days d
+                SELECT a.*,d.equity,d.daily_return,
+                       (SELECT count(*) FROM paper_alerts b WHERE b.account_id=a.id
+                        AND b.resolved_at IS NULL) AS open_alerts
+                FROM paper_accounts a LEFT JOIN paper_days d
                 ON d.account_id=a.id AND d.session=a.last_session ORDER BY a.strategy_key
             """).fetchall()}
         items = []
@@ -27,7 +31,7 @@ class PaperReports:
                               message=row.get('message', ''), last_session=row.get('last_session'),
                               checked_at=row.get('checked_at'), changed_at=row.get('changed_at'),
                               changed_by=row.get('changed_by'), equity=row.get('equity') or config['capital'],
-                              daily_return=row.get('daily_return')))
+                              daily_return=row.get('daily_return'), open_alerts=row.get('open_alerts', 0)))
         return items
 
     def account(self, key: str) -> dict:
@@ -45,9 +49,10 @@ class PaperReports:
         if requested and (not last or requested > last):
             raise KeyError('没有该日快照')
         result = dict(account=account, day=None, curve=[], fills=[], candles=[], metrics=None)
-        if not last:
-            return result
         with self.store.connection() as conn:
+            result['alerts'] = recent_alerts(conn, account['account_id']) if account['account_id'] else []
+            if not last:
+                return result
             row = conn.execute("""SELECT snapshot,recorded_at FROM paper_days
                                   WHERE account_id=? AND session=?""",
                                (account['account_id'], requested)).fetchone()
@@ -79,3 +84,12 @@ class PaperReports:
             win_rate=len(wins) / len(sells) if sells else None,
             payoff=(sum(wins) / len(wins)) / (sum(losses) / len(losses)) if wins and losses else None)
         return result
+
+    def feedback(self, key: str) -> dict:
+        """只返回诊断需要的账户摘要、最近日报、成交和提醒。"""
+        report = self.detail(key, None, None)
+        day = report['day']
+        return dict(account=report['account'], metrics=report['metrics'], alerts=report['alerts'],
+                    recent_days=report['curve'][-30:], recent_fills=report['fills'][-30:],
+                    pending=day['orders'] if day else [], positions=day['positions'] if day else {},
+                    notices=day['notices'] if day else [])

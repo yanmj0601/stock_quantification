@@ -78,3 +78,26 @@ test('模拟账户只有管理员可启停，未产生日报时收益留空', as
   const html = render(Trades, { fills:[fill] });
   assert.match(html, /2026-01-06.*买入.*2026-01-05.*&lt;b&gt;/);
 });
+
+test('实验收益从首个观测日归一化，对照区间不同给出警告，报告作为文本展示', async () => {
+  const { Findings, performance } = await server.ssrLoadModule('/src/pages/Experiments.tsx');
+  const curve = [{session:'2026-01-05',equity:200,benchmark:5},{session:'2026-01-06',equity:160,benchmark:6}];
+  const points = performance(curve);
+  assert.equal(points[0].growth, 0);
+  assert.ok(Math.abs(points[1].drop + 0.2) < 1e-8);
+  const experiment = {title:'第一组',sample:'相同样本', inputs:{bars:'x'},attachments:{},files:{},
+    hypothesis:'比较费用',report:'<script>hello</script>',results:{curve, metrics:{费用:5},examples:[{代码:'A'}],sensitivity:[]}};
+  const html = render(Findings, {publication:{experiment}, comparison:{experiment:{
+    ...experiment, title:'第二组', results:{...experiment.results,curve:[curve[0]]}}}});
+  for (const text of ['第一组','第二组','-20.00%', '观察日期不一致', '典型交易与案例', '&lt;script&gt;']) assert.ok(html.includes(text), text);
+  assert.doesNotMatch(html, /<script>/);
+});
+
+test('模拟提醒只允许管理员转为研究，已关联时导航到同一课题', async () => {
+  const { default: PaperAlerts } = await server.ssrLoadModule('/src/pages/PaperAlerts.tsx');
+  const alert = { id:'alert_1',kind:'failure',message:'计算异常',occurrences:3,updated_at:'2026-01-05' };
+  const report = { alerts:[alert] };
+  assert.doesNotMatch(render(PaperAlerts, {report, admin:false}), /转为研究课题/);
+  assert.match(render(PaperAlerts, {report, admin:true}), /连续失败.*转为研究课题/);
+  assert.match(render(PaperAlerts, {report:{ alerts:[{...alert,topic_id:'topic_123'}]}, admin:false}), /#\/research\/topic_123/);
+});

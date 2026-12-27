@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, StrictBool
 
 from evoquant.routes.dependencies import _store
 from evoquant.services.paper_ledger import Order
+from evoquant.services.paper_alerts import investigate
 from evoquant.services.paper_reports import PaperReports
 from evoquant.services.paper_runtime import PaperRuntime
 
@@ -32,6 +33,7 @@ class Account(BaseModel):
     status: Literal['paused', 'ready', 'running', 'waiting', 'current', 'error']
     message: str
     last_session: str | None
+    open_alerts: int
     checked_at: str | None
     changed_at: str | None
     changed_by: str | None
@@ -93,7 +95,23 @@ class Metrics(BaseModel):
     payoff: float | None
 
 
+class Alert(BaseModel):
+    id: str
+    kind: str
+    occurrences: int
+    message: str
+    opened_at: str
+    updated_at: str
+    resolved_at: str | None
+    topic_id: str | None
+
+
+class TopicLink(BaseModel):
+    topic_id: str
+
+
 class Report(BaseModel):
+    alerts: list[Alert]
     account: Account
     day: PaperDay | None
     curve: list[Point]
@@ -133,3 +151,14 @@ def register_routes(app: FastAPI) -> None:
             raise HTTPException(400, str(exc)) from exc
         app.state.paper_wake.set()
         return PaperReports(_store(app)).account(key)
+
+    @app.post(path + '/{key}/alerts/{alert_id}/topic', response_model=TopicLink,
+              responses={403: {'description': '仅管理员可创建课题'}, 404: {'description': '提醒不存在'}})
+    def investigate_alert(key: str, alert_id: str, request: Request) -> dict:
+        user = request.state.user
+        if user['role'] != 'admin':
+            raise HTTPException(403, '仅管理员可创建研究课题')
+        try:
+            return dict(topic_id=investigate(_store(app), key, alert_id, user['username']))
+        except KeyError as exc:
+            raise HTTPException(404, exc.args[0]) from exc

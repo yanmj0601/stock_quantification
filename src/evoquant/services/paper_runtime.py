@@ -13,7 +13,8 @@ from zoneinfo import ZoneInfo
 
 from evoquant.domain import Market, new_id, utc_now
 from evoquant.services.kline_completeness import latest_completed_session, session_closes
-from evoquant.services.paper_ledger import instructions, settle
+from evoquant.services.paper_alerts import observe
+from evoquant.services.paper_execution import advance_day, check_jump, execution_version, fingerprint
 from evoquant.storage import PostgreSQLStore, dumps, loads
 from evoquant.strategies import CATALOG, Strategy
 
@@ -103,10 +104,10 @@ def _read_inputs(conn, spec: Strategy, session: date, previous: dict | None) -> 
     for symbol in symbols:
         if len(history[symbol]) < spec.lookback:
             raise Waiting(f'{symbol} 等待 {session} 及所需历史日线补齐')
-        if previous and symbol in previous['bars'] and not bars[symbol]['split']:
-            change = bars[symbol]['close'] / previous['bars'][symbol]['close']
-            if change < 0.6 or change > 1.6:
-                raise Waiting(f'{symbol} 价格跳变，需核对拆合股或行情来源')
+    try:
+        check_jump(previous, bars)
+    except ValueError as exc:
+        raise Waiting(str(exc)) from exc
     return history, bars, lots
 
 
@@ -144,6 +145,8 @@ class PaperRuntime:
                     trade_from=?,activated_at=?,changed_by=?,changed_at=?,checked_at=NULL WHERE id=?
             """, (enabled, 'ready' if enabled else 'paused', start.isoformat() if start else None,
                   stamp if enabled else row['activated_at'], user, stamp, row['id']))
+            if not enabled:
+                observe(conn, row['id'], 'paused', '')
         LOGGER.info('模拟策略启停 strategy=%s enabled=%s user=%s', key, enabled, user)
 
     def tick(self, now: datetime | None = None) -> None:
@@ -171,6 +174,7 @@ class PaperRuntime:
                 conn.execute("""UPDATE paper_accounts SET enabled=FALSE,status='paused',
                                 message='策略版本已变更，保留历史账本',attempt=NULL,lease_until=NULL
                                 WHERE id=?""", (row['id'],))
+                observe(conn, row['id'], 'paused', '')
                 return
             if row['status'] == 'error' and row['checked_at'] > (now - timedelta(minutes=5)).isoformat():
                 return
@@ -197,18 +201,15 @@ class PaperRuntime:
                         (row['id'], row['last_session'])).fetchone()[0])
                 history, bars, lots = _read_inputs(conn, spec, session, previous)
             allowed = datetime.fromisoformat(row['activated_at']) < _opening(spec.market, session)
-            day = settle(spec, session.isoformat(), previous, bars, lots, allowed)
-            if day['session'] >= row['trade_from']:
-                context = dict(session=day['session'], history=history, bars=bars, cash=day['cash'],
-                               shares={s: p['quantity'] for s, p in day['positions'].items()},
-                               lots=lots, equity=day['equity'])
-                result = run_strategy(spec, context)
-                day['orders'] = instructions(spec, result, day['positions'], lots)
-            else:
-                day['notices'].append('暂停期间仅补估值')
-            digest = hashlib.sha256(dumps([history, bars, lots]).encode()).hexdigest()
+            decide = session.isoformat() >= row['trade_from']
+            day = advance_day(spec, session.isoformat(), previous, history, bars, lots, allowed,
+                              decide, run_strategy)
+            # 保留当时看到的序列与启停边界，后续修订行情不能改变历史模拟的核验依据。
+            evidence = dict(history=history, lots=lots, allow_fills=allowed, decide=decide,
+                            execution=execution_version(), first=previous is None)
+            digest = fingerprint(day['session'], bars, evidence)
             self._finish(row['id'], attempt, 'current' if session == target else 'ready',
-                         '已更新至最近收盘日' if session == target else '正在逐日补算', day, digest)
+                         '已更新至最近收盘日' if session == target else '正在逐日补算', day, digest, evidence)
         except Waiting as exc:
             self._finish(row['id'], attempt, 'waiting', str(exc))
         except Exception as exc:
@@ -216,7 +217,7 @@ class PaperRuntime:
             self._finish(row['id'], attempt, 'error', f'计算失败（{type(exc).__name__}），5 分钟后重试')
 
     def _finish(self, account: str, attempt: str, status: str, message: str,
-                day: dict | None = None, digest: str = '') -> None:
+                day: dict | None = None, digest: str = '', evidence: dict | None = None) -> None:
         with self.store.connection() as conn:
             # 暂停和租约接管会替换令牌。迟到的结果不能推进检查点。
             changed = conn.execute("""
@@ -230,3 +231,10 @@ class PaperRuntime:
                                            snapshot,input_hash,recorded_at) VALUES (?,?,?,?,?,?,?,?)
                 """, (account, day['session'], day['equity'], day['daily_return'], day['benchmark'],
                       dumps(day), digest, utc_now().isoformat()))
+                if not evidence:
+                    raise ValueError('缺少模拟运行输入')
+                conn.execute("""INSERT INTO paper_day_inputs(account_id,session,payload)
+                                VALUES (?,?,?)""", (account, day['session'], dumps(evidence)))
+
+            if changed.rowcount and (day or status in ('error', 'waiting')):
+                observe(conn, account, status, message, day)

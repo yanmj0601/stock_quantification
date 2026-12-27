@@ -11,6 +11,8 @@ from fastapi.testclient import TestClient
 from evoquant.api import create_app
 from evoquant.domain import Market
 from evoquant.providers.base import ProviderBar, ProviderInstrument
+from evoquant.services.experiments import Experiment, Experiments
+from evoquant.services.paper_runtime import PaperRuntime
 from evoquant.storage import PostgreSQLStore
 
 
@@ -79,6 +81,18 @@ def test_every_openapi_operation_has_successful_authenticated_workflow(monkeypat
     path = '/api/research-topics/' + topic['id']
     request('POST', path+'/notes', {'content': '补充观察', 'reply_to': 1}, 201)
     assert len(request('GET', path)['notes']) == 2
+    experiment = Experiment(id='exp_abcdeabcde12', topic_id=topic['id'], title='对照', hypothesis='成本',
+                            command='python demo.py', sample='虚构样本', revision='fixture',
+                            inputs={'bars': '0' * 64}, files={}, results={'metrics': {'笔数': 2}}, report='示例')
+    Experiments(app.state.store).publish(experiment)
+    experiments = path + '/experiments'
+    assert request('GET', experiments)[0]['seq'] == 3
+    assert request('GET', experiments + '/' + experiment.id)['experiment']['report'] == '示例'
+    request('PATCH', account_path, {'enabled': True})
+    PaperRuntime(app.state.store).tick()
+    alert = request('GET', account_path)['alerts'][0]
+    link = request('POST', account_path + '/alerts/' + alert['id'] + '/topic')
+    assert link['topic_id'] != topic['id']
     job = request('POST', '/api/data-sync/US/bars/jobs', {'mode': 'initial', 'batch_size': 4}, 201)
     request('GET', '/api/tasks')
     task = next(item for item in request('GET', '/api/tasks?kind=bar_sync') if item['resource_id'] == job['id'])

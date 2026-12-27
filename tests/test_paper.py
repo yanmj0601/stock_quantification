@@ -212,3 +212,127 @@ def test_wait_for_maintenance_and_use_only_confirmed_inputs(monkeypatch):
     runtime.tick(at(7))
     assert reports.account(KEY)['status'] == 'waiting'
     assert reports.account(KEY)['last_session'] == '2026-01-06'
+
+
+def test_replay_matches_simulation_and_detects_drift():
+    from evoquant.services.paper_replay import replay, verify_account
+    from evoquant.storage import dumps, loads
+    store = PostgreSQLStore()
+    runtime = PaperRuntime(store)
+    runtime.switch(KEY, True, 'admin', at(5))
+    for day in (5, 6, 7):
+        seed(store, day, price=100, close=day * 20)
+        runtime.tick(at(day))
+    assert verify_account(store, KEY)['verified'] == 3
+    with store.connection() as conn:
+        days = [loads(r[0]) for r in conn.execute('SELECT snapshot FROM paper_days ORDER BY session').fetchall()]
+        conn.execute('UPDATE market_bars SET close=120 WHERE symbol=?', ('MSFT',))
+    assert verify_account(store, KEY)['status'] == 'matched'
+    rows = [dict(session=d['session'], bars=d['bars'], lots={s: 1 for s in d['bars']}) for d in days]
+    observed = list(replay(SPEC, rows))
+    assert observed == days
+    with pytest.raises(ValueError, match='缺失'):
+        list(replay(SPEC, rows[::2]))
+    with pytest.raises(ValueError, match='越界'):
+        list(replay(SPEC, [{**rows[0], 'bars': rows[-1]['bars']}]))
+    with store.connection() as conn:
+        changed = days[1]
+        changed['fills'][0]['fee'] += 1
+        conn.execute('UPDATE paper_days SET snapshot=? WHERE session=?', (dumps(changed), changed['session']))
+    check = verify_account(store, KEY)
+    assert check['verified'] == 1 and check['fields'] == ['fills'] and check['session'] == '2026-01-06'
+    with store.connection() as conn:
+        conn.execute("UPDATE paper_days SET input_hash='altered'")
+    with pytest.raises(ValueError, match='摘要'):
+        verify_account(store, KEY)
+
+
+def test_alert_lifecycle_and_investigation_permissions(monkeypatch):
+    from evoquant.services.auth import AuthService
+    store = PostgreSQLStore()
+    runtime, reports = PaperRuntime(store), PaperReports(store)
+    runtime.switch(KEY, True, 'admin', at(5))
+    runtime.tick(at(5))
+    runtime.tick(at(5))
+    active = reports.feedback(KEY)
+    assert active['account']['open_alerts'] == 1
+    alert = active['alerts'][0]
+    assert alert['kind'] == 'missing' and alert['occurrences'] == 2
+    user = dict(username='user', role='user')
+    monkeypatch.setattr(AuthService, '__init__', lambda self, db: None)
+    monkeypatch.setattr(AuthService, 'current', lambda self, token: user)
+    api = TestClient(create_app(store=store), headers={'Authorization': 'Bearer test'})
+    path = f"/api/paper-accounts/{KEY}/alerts/{alert['id']}/topic"
+    assert api.post(path).status_code == 403
+    user['role'] = 'admin'
+    assert api.post(path.replace(KEY, 'other')).status_code == 404
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        links = list(pool.map(lambda _: api.post(path).json(), range(2)))
+    assert links[0] == links[1] and links[0]['topic_id'].startswith('topic_')
+    assert len(api.get('/api/research-topics').json()) == 1
+    seed(store, 5)
+    runtime.tick(at(5))
+    result = reports.feedback(KEY)
+    assert result['alerts'][0]['resolved_at']
+    assert result['account']['open_alerts'] == 0
+    assert result['alerts'][0]['topic_id'] == links[0]['topic_id']
+    seed(store, 6, symbols=['AAPL'], price=100, close=115)
+    seed(store, 6, symbols=['MSFT'], price=100, close=61)
+    runtime.tick(at(6))
+    alerts = reports.feedback(KEY)['alerts']
+    assert {a['kind'] for a in alerts if not a['resolved_at']} == {'loss', 'drawdown', 'relative'}
+    assert api.get(f'/api/paper-accounts/{KEY}').json()['account']['open_alerts'] == 3
+
+
+def test_replay_rejects_extra_fields_and_unexplained_jump():
+    from evoquant.services.paper_replay import replay
+    store = PostgreSQLStore()
+    runtime = PaperRuntime(store)
+    runtime.switch(KEY, True, 'admin', at(5))
+    seed(store, 5)
+    runtime.tick(at(5))
+    first = PaperReports(store).detail(KEY, None, None)['day']
+    assert '_replay' not in first
+    bars = first['bars']
+    row = dict(session=first['session'], bars=bars, lots={s: 1 for s in bars})
+    bad = {s: dict(b, future_return=0.7) for s, b in bars.items()}
+    with pytest.raises(ValueError, match='字段'):
+        list(replay(SPEC, [dict(row, bars=bad)]))
+    jump = {s: dict(b, session='2026-01-06', low=40, close=40) for s, b in bars.items()}
+    with pytest.raises(ValueError, match='价格跳变'):
+        list(replay(SPEC, [row, dict(row, session='2026-01-06', bars=jump)]))
+
+
+def test_read_only_verification_and_legacy_account(monkeypatch):
+    from evoquant.services.paper_replay import verify_account
+    store = PostgreSQLStore()
+    runtime = PaperRuntime(store)
+    runtime.switch(KEY, True, 'admin', at(5))
+    seed(store, 5)
+    runtime.tick(at(5))
+    monkeypatch.setattr(PostgreSQLStore, 'initialize', lambda self: pytest.fail('只读命令不能建表'))
+    check = PostgreSQLStore(read_only=True)
+    with check.connection() as conn:
+        assert conn.execute('SHOW transaction_read_only').fetchone()[0] == 'on'
+    assert verify_account(check, KEY)['verified'] == 1
+    with store.connection() as conn:
+        conn.execute('DELETE FROM paper_day_inputs')
+    with pytest.raises(ValueError, match='缺少原始输入'):
+        verify_account(check, KEY)
+
+
+def test_failure_alert_retries_and_recovers(monkeypatch):
+    store = PostgreSQLStore()
+    runtime, reports = PaperRuntime(store), PaperReports(store)
+    runtime.switch(KEY, True, 'admin', at(5, 21))
+    seed(store, 5)
+    def fail(*args):
+        raise RuntimeError('模拟故障')
+    with monkeypatch.context() as patch:
+        patch.setattr(paper_runtime, 'run_strategy', fail)
+        for minute in (0, 1, 6, 12):
+            runtime.tick(at(5).replace(minute=minute))
+    alert, = reports.feedback(KEY)['alerts']
+    assert alert['kind'] == 'failure' and alert['occurrences'] == 3
+    runtime.tick(at(5).replace(minute=18))
+    assert reports.feedback(KEY)['alerts'][0]['resolved_at']

@@ -4,6 +4,7 @@ import json
 import sys
 
 from evoquant.services.research_log import ResearchLog
+from evoquant.services.paper_reports import PaperReports
 from evoquant.storage import PostgreSQLStore
 
 
@@ -11,6 +12,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='action', required=True)
     commands.add_parser('list')
+    commands.add_parser('feedback').add_argument('strategy')
     show = commands.add_parser('show')
     show.add_argument('id')
     show.add_argument('--after', type=int, default=0)
@@ -24,11 +26,13 @@ def main(argv: list[str] | None = None) -> None:
         command.add_argument('--author', default='Codex')
         command.add_argument('--text', help='省略时从标准输入读取正文')
     args = parser.parse_args(argv)
-    store = PostgreSQLStore()
+    store = PostgreSQLStore(read_only=args.action in ('list', 'show', 'feedback'))
     book = ResearchLog(store)
     try:
         if args.action == 'list':
             data = book.topics()
+        elif args.action == 'feedback':
+            data = PaperReports(store).feedback(args.strategy)
         elif args.action == 'show':
             data = book.read(args.id, args.after)
         else:

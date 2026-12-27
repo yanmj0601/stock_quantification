@@ -30,6 +30,14 @@ CREATE TABLE IF NOT EXISTS paper_days (
     PRIMARY KEY (account_id, session)
 );
 
+CREATE TABLE IF NOT EXISTS paper_day_inputs (
+    account_id TEXT NOT NULL,
+    session TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    PRIMARY KEY (account_id, session),
+    FOREIGN KEY (account_id, session) REFERENCES paper_days(account_id, session)
+);
+
 CREATE TABLE IF NOT EXISTS research_topics (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
@@ -48,6 +56,32 @@ CREATE TABLE IF NOT EXISTS research_notes (
     PRIMARY KEY (topic_id, seq),
     FOREIGN KEY (topic_id, reply_to) REFERENCES research_notes(topic_id, seq)
 );
+
+CREATE TABLE IF NOT EXISTS research_experiments (
+    id TEXT PRIMARY KEY,
+    topic_id TEXT NOT NULL,
+    seq BIGINT NOT NULL,
+    title TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (topic_id, seq),
+    FOREIGN KEY (topic_id, seq) REFERENCES research_notes(topic_id, seq)
+);
+
+CREATE TABLE IF NOT EXISTS paper_alerts (
+    id TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES paper_accounts(id),
+    kind TEXT NOT NULL,
+    message TEXT NOT NULL,
+    occurrences BIGINT NOT NULL,
+    opened_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    resolved_at TEXT,
+    topic_id TEXT REFERENCES research_topics(id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_paper_alert_open ON paper_alerts(account_id, kind)
+    WHERE resolved_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS task_runs (
     id TEXT PRIMARY KEY, kind TEXT NOT NULL, resource_id TEXT,

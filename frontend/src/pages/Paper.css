@@ -60,3 +60,9 @@
   .paper-list td:nth-child(6):before { content: '累计 '; }
   .paper-list td:before { color: var(--muted); }
 }
+.paper-alerts { padding:12px 14px; border:1px solid var(--border); margin-bottom:16px; border-radius:4px; }
+.paper-notice { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:10px 0; border-top:1px solid var(--border); }
+.paper-notice > div { flex:1 1 180px; font-size:12px; overflow-wrap:anywhere; }
+.paper-notice small { display:block; margin-top:3px; }
+.paper-notice a { color:var(--accent); font-size:12px; }
+.paper .paper-list .alert-count { color:var(--warn); }

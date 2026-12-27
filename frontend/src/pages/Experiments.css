@@ -1,0 +1,27 @@
+.exp-panel, .exp-body:not([hidden]), .exp-findings { min-width:0; display:grid; grid-template-columns:minmax(0,1fr); gap:14px; }
+.exp-panel { padding:18px 0; border-block:1px solid var(--border); font-variant-numeric:tabular-nums; }
+.exp-selects { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.exp-selects label { font-size:12px; display:grid; gap:5px; color:var(--muted); min-width:0; }
+.exp-selects select { min-width:0; text-overflow:ellipsis; }
+.exp-row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; font-size:12px; }
+.exp-panel .exp-findings p { font-size:13px; margin:5px 0; line-height:1.65; }
+.exp-scroll { overflow:auto; }
+.exp-scroll table { width:100%; border:1px solid var(--border); border-collapse:collapse; font-size:12px; }
+.exp-scroll td, .exp-scroll th { padding:8px 12px; text-align:right; border-bottom:1px solid var(--border); min-width:96px; }
+.exp-scroll th { background:#f8f9fa; color:var(--muted); position:sticky; top:0; }
+.exp-scroll :is(th,td):first-child { text-align:left; }
+.exp-modes { display:flex; gap:2px; background:var(--surface-2); padding:2px; border:1px solid var(--border); border-radius:5px; }
+.exp-modes button { border:0; padding:5px 10px; background:none; cursor:pointer; color:var(--muted); }
+.exp-modes button[aria-pressed=true] { background:#eff4ff; color:var(--accent); font-weight:600; }
+.exp-plot svg { width:100%; min-width:500px; display:block; margin-top:10px; }
+.exp-plot text { font-size:12px; fill:var(--muted); }
+.exp-plot input[type=range] { min-height:18px; padding:0; accent-color:var(--accent); }
+.exp-fold { border-top:1px solid var(--border); padding-top:10px; }
+.exp-fold summary { font-weight:600; cursor:pointer; }
+.exp-fold[open] summary { margin-bottom:10px; }
+.exp-fold .exp-scroll { max-height:350px; }
+.exp-fold code { font-size:12px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.exp-caution { padding:8px 12px; color:var(--warn); background:#fffaeb; font-size:12px; }
+@media(max-width:640px) { .exp-selects { grid-template-columns:minmax(0,1fr); } }
+.exp-header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.exp-header h3 { margin:0; }

@@ -1,7 +1,7 @@
 export type Account = {
   key: string; name: string; version: string; description: string; symbols: string[]; benchmark: string;
   market: 'US' | 'CN'; capital: number; fee_bps: number; account_id: string | null; enabled: boolean;
-  available: boolean; status: 'paused' | 'ready' | 'running' | 'waiting' | 'current' | 'error';
+  open_alerts: number; available: boolean; status: 'paused' | 'ready' | 'running' | 'waiting' | 'current' | 'error';
   message: string; checked_at: string | null; last_session: string | null; equity: number;
   daily_return: number | null; changed_at: string | null; changed_by: string | null;
 };
@@ -14,6 +14,8 @@ type Day = Point & { recorded_at: string; cash: number; daily_pnl: number; reali
   positions: Record<string, Position>; orders: Order[]; fills: Fill[]; notices: string[] };
 export type Candle = { session: string; open: number; high: number; low: number; close: number };
 export type Report = {
+  alerts: {id: string; kind: string; message: string; occurrences: number; opened_at: string;
+    updated_at: string; resolved_at: string | null; topic_id: string | null}[];
   account: Account; day: Day | null; curve: Point[]; fills: Fill[]; candles: Candle[];
   metrics: { drawdown: number; turnover: number; annualized: number | null;
     win_rate: number | null; payoff: number | null } | null;

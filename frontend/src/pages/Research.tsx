@@ -3,6 +3,7 @@ import { Check, Copy, MessageSquare, Plus, Reply, Send, X } from 'lucide-react';
 import { apiGet, apiPost } from '../api';
 import { FetchNotice, Refresh } from '../components/FetchNotice';
 import { useResult } from '../useResult';
+import Experiments from './Experiments';
 import './Research.css';
 
 type Topic = { id: string; title: string; count: number; updated_at: string };
@@ -10,7 +11,7 @@ type Note = { seq: number; author: string; content: string; kind: string; create
 type Detail = Topic & { notes: Note[] };
 const base = '/api/research-topics';
 const labels = new Map(Object.entries({
-  goal: '研究目标', plan: '研究方案', progress: '进展', finding: '发现',
+  experiment: '实验结果', goal: '研究目标', plan: '研究方案', progress: '进展', finding: '发现',
   decision: '方向调整', question: '待讨论', comment: '留言', summary: '结论',
 }));
 const time = (date: string) => new Date(date).toLocaleString('zh-CN', {
@@ -54,7 +55,8 @@ export function Conversation({ topic, admin, refresh }: { topic: Detail; admin: 
   const input = useRef<HTMLTextAreaElement>(null);
   const goal = topic.notes[0];
   const prompt = '请接续本项目研究课题 ' + topic.id + '「' + topic.title + '」。先用 uv run python tools/research_log.py show '
-    + topic.id + ' 阅读目标和讨论，按需要委派子智能体。请通过同一工具记录方案、关键证据、转向原因和结论，在重要决策前检查并回应最新留言。';
+    + topic.id + ' 阅读目标和讨论，按需要委派子智能体。请通过同一工具记录方案、关键证据、转向原因和结论，在重要决策前检查并回应最新留言。'
+    + '用 uv run python tools/experiments.py list ' + topic.id + ' 核对已发布实验，重要实验保留复现材料并发布可公开的结果。';
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (saving || !content.trim()) return;
@@ -82,6 +84,7 @@ export function Conversation({ topic, admin, refresh }: { topic: Detail; admin: 
     </header>
     {copy === 'failed' && <div role="alert">无法使用剪贴板，请手动复制<textarea readOnly value={prompt} /></div>}
     <section className="topic-goal" id="note-1"><strong>研究目标</strong><p>{goal?.content}</p></section>
+    {notes.some(note => note.kind === 'experiment') && <Experiments topic={topic.id} revision={topic.count}/>}
     {admin && <form onSubmit={submit} className="comment-form">
       {reply && <div className="reply-preview"><span>回复 #{reply.seq} · {reply.author}　{reply.content}</span>
         <button type="button" aria-label="取消回复" disabled={saving} onClick={() => setReply(undefined)}><X size={14} /></button></div>}

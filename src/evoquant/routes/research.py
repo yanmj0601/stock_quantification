@@ -6,6 +6,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from evoquant.routes.dependencies import _store
+from evoquant.services.experiments import Experiments, ExperimentSummary, Publication
 from evoquant.services.research_log import ResearchLog
 
 
@@ -78,3 +79,13 @@ def register_routes(app: FastAPI) -> None:
         author = _admin(request)
         with _errors():
             return ResearchLog(_store(app)).append(topic_id, 'comment', author, body.content, body.reply_to)
+
+    @app.get('/api/research-topics/{topic_id}/experiments', response_model=list[ExperimentSummary])
+    def list_experiments(topic_id: str) -> list[dict]:
+        with _errors():
+            return Experiments(_store(app)).list(topic_id)
+
+    @app.get('/api/research-topics/{topic_id}/experiments/{experiment_id}', response_model=Publication)
+    def read_experiment(topic_id: str, experiment_id: str) -> dict:
+        with _errors():
+            return Experiments(_store(app)).read(topic_id, experiment_id)

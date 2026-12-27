@@ -99,7 +99,7 @@ class PostgresConnectionWrapper:
 
 
 class PostgreSQLStore:
-    def __init__(self, dsn: str | None = None):
+    def __init__(self, dsn: str | None = None, *, read_only: bool = False):
         self.dsn = dsn or os.environ.get(
             "EVOQUANT_DB_URL",
             "postgresql://stock_quantification_app@192.168.124.18:45869/evoquant"
@@ -111,7 +111,9 @@ class PostgreSQLStore:
         self._pool_slots = threading.BoundedSemaphore(pool_size)
         self._pool_lock = threading.Lock()
         self._closed = False
-        self.initialize()
+        self._read_only = read_only
+        if not read_only:
+            self.initialize()
 
     def _connect(self):
         import psycopg2
@@ -138,6 +140,8 @@ class PostgreSQLStore:
             if conn is None:
                 conn = self._connect()
             try:
+                if self._read_only:
+                    conn.set_session(readonly=True)
                 wrapped = PostgresConnectionWrapper(conn)
                 yield wrapped
                 conn.commit()
@@ -201,6 +205,14 @@ class PostgreSQLStore:
                     PRIMARY KEY (account_id, session)
                 );
 
+                CREATE TABLE IF NOT EXISTS paper_day_inputs (
+                    account_id TEXT NOT NULL,
+                    session TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    PRIMARY KEY (account_id, session),
+                    FOREIGN KEY (account_id, session) REFERENCES paper_days(account_id, session)
+                );
+
                 CREATE TABLE IF NOT EXISTS research_topics (
                     id TEXT PRIMARY KEY,
                     title TEXT NOT NULL,
@@ -219,6 +231,32 @@ class PostgreSQLStore:
                     PRIMARY KEY (topic_id, seq),
                     FOREIGN KEY (topic_id, reply_to) REFERENCES research_notes(topic_id, seq)
                 );
+
+                CREATE TABLE IF NOT EXISTS research_experiments (
+                    id TEXT PRIMARY KEY,
+                    topic_id TEXT NOT NULL,
+                    seq BIGINT NOT NULL,
+                    title TEXT NOT NULL,
+                    digest TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE (topic_id, seq),
+                    FOREIGN KEY (topic_id, seq) REFERENCES research_notes(topic_id, seq)
+                );
+
+                CREATE TABLE IF NOT EXISTS paper_alerts (
+                    id TEXT PRIMARY KEY,
+                    account_id TEXT NOT NULL REFERENCES paper_accounts(id),
+                    kind TEXT NOT NULL,
+                    message TEXT NOT NULL,
+                    occurrences BIGINT NOT NULL,
+                    opened_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    resolved_at TEXT,
+                    topic_id TEXT REFERENCES research_topics(id)
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_paper_alert_open ON paper_alerts(account_id, kind)
+                    WHERE resolved_at IS NULL;
 
                 CREATE TABLE IF NOT EXISTS task_runs (
                     id TEXT PRIMARY KEY, kind TEXT NOT NULL, resource_id TEXT,

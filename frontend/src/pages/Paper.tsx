@@ -4,6 +4,7 @@ import { apiPatch } from '../api';
 import { useResult } from '../useResult';
 import { ReturnChart, TradeChart } from './PaperChart';
 import { num, pct, tone, type Account, type Report, type Fill } from './paperTypes';
+import PaperAlerts from './PaperAlerts';
 import './Paper.css';
 
 const root = '/api/paper-accounts';
@@ -21,7 +22,8 @@ export function Accounts({ list, active, select, admin, toggle, busy }: {
     <tbody>{list.map(a => <tr key={a.key} className={active === a.key ? 'chosen' : ''}>
       <td><button className="paper-link" aria-pressed={active === a.key} onClick={() => select(a.key)}>{a.name}</button>
         <small>{a.market === 'US' ? '美股' : 'A 股'} · v{a.version}</small></td>
-      <td><span className={'badge paper-' + a.status}>{!a.available ? '已归档' : labels[a.status]}</span></td>
+      <td><span className={'badge paper-' + a.status}>{!a.available ? '已归档' : labels[a.status]}</span>
+        {a.open_alerts > 0 && <small className="alert-count">{a.open_alerts} 项提醒</small>}</td>
       <td>{a.last_session ?? '—'}</td><td>{num(a.equity)} {a.market === 'US' ? 'USD' : 'CNY'}</td>
       <td className={tone(a.daily_return)}>{pct(a.daily_return)}</td>
       <td className={tone(a.equity - a.capital)}>{a.last_session ? pct(a.equity / a.capital - 1) : '—'}</td>
@@ -78,7 +80,7 @@ function History({ report, symbol, pick }: { report: Report; symbol: string; pic
   </>;
 }
 
-function Details({ strategy, revision }: { strategy: string; revision: number }) {
+function Details({ strategy, revision, admin }: { admin: boolean; strategy: string; revision: number }) {
   const [tab, setTab] = useState<typeof tabs[number]>('当日交易');
   const [date, setDate] = useState('');
   const [symbol, setSymbol] = useState('');
@@ -95,7 +97,7 @@ function Details({ strategy, revision }: { strategy: string; revision: number })
   const daily = tab === '当日交易' || tab === '持仓明细';
   async function copy() {
     try {
-      await navigator.clipboard.writeText(`请在 stock_quantification 项目分析模拟策略「${a.name}」v${a.version}（编号 ${a.key}）。通过 PaperReports(store).detail('${a.key}', None, None) 读取每日快照、成交和收益，核对回撤、费用及信号执行差异，提出下一步研究建议。不要改动或发布策略。`);
+      await navigator.clipboard.writeText(`请在 stock_quantification 项目分析模拟策略「${a.name}」v${a.version}（编号 ${a.key}）。先用 uv run python tools/research_log.py feedback ${a.key} 读取运行提醒与账户摘要，再用 uv run python tools/replay_strategy.py verify ${a.key} 核对模拟记录，核对回撤、费用及信号执行差异，提出下一步研究建议。不要改动或发布策略。`);
       setCopied('已复制分析请求');
     } catch { setCopied('复制失败，请检查浏览器剪贴板权限'); }
   }
@@ -113,6 +115,7 @@ function Details({ strategy, revision }: { strategy: string; revision: number })
     </p>
     {a.enabled && Date.now() - Date.parse(a.checked_at ?? a.changed_at ?? '') > 180000 &&
       <p className="paper-warning">超过三分钟没有调度检查，请核对后台服务和策略开关。</p>}
+    <PaperAlerts report={data} admin={admin}/>
     {!d ? <div className="paper-blank"><b>尚无交易日报</b>
       <p>首个交易日生成信号。下一交易日行情到齐后，按开盘价模拟成交，按收盘价更新收益。</p>
     </div> : <>
@@ -189,6 +192,6 @@ export default function Paper({ admin }: {admin: boolean}) {
     {!list.data && list.busy && <p role="status">正在读取策略…</p>}
     {list.data && (list.data.length ? <Accounts list={list.data} admin={admin} busy={busy} active={active ?? ''}
       toggle={toggle} select={select}/> : <p>暂无策略。请先让 Codex 部署已确认的策略版本。</p>)}
-    {active && <Details strategy={active} key={active} revision={revision}/>}
+    {active && <Details admin={admin} strategy={active} key={active} revision={revision}/>}
   </div>;
 }
