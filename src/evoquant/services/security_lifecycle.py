@@ -58,11 +58,11 @@ class LifecycleReport(BaseModel):
 
 def eligible(conn: PostgresConnectionWrapper, market: Market, symbols: list[str],
              session: date | None = None) -> list[str]:
-    if not symbols or market is not Market.US:
+    if not symbols:
         return symbols
     blocked = {r['symbol'] for r in conn.execute(
-        "SELECT symbol FROM security_events WHERE market='US' AND symbol=ANY(?)", (symbols,)).fetchall()}
-    if session:
+        "SELECT symbol FROM security_events WHERE market=? AND symbol=ANY(?)", (market.value, symbols)).fetchall()}
+    if session and market is Market.US:
         row = conn.execute("SELECT result FROM listing_checks WHERE market='US' AND session=?",
                            (session.isoformat(),)).fetchone()
         if row:
@@ -72,7 +72,7 @@ def eligible(conn: PostgresConnectionWrapper, market: Market, symbols: list[str]
 
 def protect_archives(conn: PostgresConnectionWrapper) -> None:
     conn.execute("""UPDATE instruments i SET tradable=0
-                    WHERE i.market='US' AND i.tradable=1 AND EXISTS
+                    WHERE i.tradable=1 AND EXISTS
                     (SELECT 1 FROM security_events e WHERE e.market=i.market AND e.symbol=i.symbol)""")
 
 

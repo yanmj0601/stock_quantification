@@ -11,6 +11,7 @@
 | [部署配置](../deploy/部署配置.yml) | 后端容器端口 8000，前端由 Nginx 提供，基线映射主机 8080。复用外部网络 `evoquant`。 |
 | `EVOQUANT_DB_USER`、`EVOQUANT_DB_PASSWORD` | NAS Compose 通过私密环境文件注入。项目账号与访问范围见[项目数据库配置](../../项目数据库配置.md)。 |
 | `EVOQUANT_ADMIN_PASSWORD` | 首次初始化 `admin` 时使用。已有管理员不会因环境变量更新而改密。本机也可用 `EVOQUANT_ADMIN_PASSWORD_FILE` 指定文件，默认 `.auth-admin-password`。 |
+| `EVOQUANT_DAILY_POOL` | [研究工作台覆盖](../deploy/研究工作台覆盖.yml) 在后端启用收盘维护。依赖已有长桥环境配置及各市场调度开关。本地开发工厂不启动。 |
 | `RELEASE_TAG` | 版本标签由发布环境提供，后加载的配置可能覆盖标签。 |
 | `VITE_API_BASE` | 生产构建默认同源，通过 [Nginx](../frontend/nginx.conf) 访问后端。仅在有独立目标时显式设置。 |
 
@@ -28,6 +29,12 @@ uv run tools/run_nas_tests.py
 - 每次从当前工作目录打包 Python 源码、测试、工具、项目配置和初始化 SQL。排除符号链接、私密环境、行情、课题记录和正式快照。传输使用本次运行独有的临时目录。
 - `deploy/run_nas_tests.sh` 启动独立 PostgreSQL 和 pytest 容器，共用仅有回环接口的网络。数据库不映射端口，不挂载业务卷。运行器生成一次性凭据，pytest 使用可创建 schema 的非超级用户。单个测试结束即删除其 schema。
 - pytest 失败或存在跳过项均返回非零退出码。NAS 执行上限 10 分钟，结束时清理两个临时容器和上传包。若主机异常中断，按输出的运行标识核查 `evoquant-test-db-`、`evoquant-test-py-` 和 `/tmp/evoquant-test-` 同一批次残留，勿操作正在使用的其他批次或业务容器。
+
+## 每日维护检查
+
+应用升级后登录数据中心，核对两个市场的最近收盘交易日、动态名单观察日与生效日、应核及已核数、失败原因和调度时间。查看数据库 `daily_checks` 中的阶段，确认 `running` 最终转为 `done` 或记录失败。长桥鉴权或第三方目录故障时保留原名单，检查各来源的连通性及授权，不直接清空快照。冷启动可能需要等待旧库近五年统计。
+
+单独暂停新增维护可将最终覆盖中的 `EVOQUANT_DAILY_POOL` 设为 `0` 后重建后端。恢复此前版本时还原备份的覆盖文件和标签，仅重建应用容器。新增表与原表独立，不删表。涉及旧行情修订的恢复须按 `bar_revisions` 对比当前值及后续更新时间，并先在独立实例核查备份。回退应用不会自动撤销数据库的历史修订。
 
 ## 构建与发布
 

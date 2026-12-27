@@ -6,7 +6,7 @@ from time import monotonic
 
 from evoquant.domain import Market
 from evoquant.services.kline_completeness import market_sessions, summarize_completeness
-from evoquant.storage import PostgreSQLStore
+from evoquant.storage import PostgresConnectionWrapper, PostgreSQLStore, loads
 
 
 def has_recent_progress(updated_at: str) -> bool:
@@ -18,6 +18,20 @@ def has_recent_progress(updated_at: str) -> bool:
         return updated >= datetime.now(timezone.utc) - timedelta(hours=24)
     except (ValueError, TypeError):
         return False
+
+
+def _pool_summary(conn: PostgresConnectionWrapper) -> dict | None:
+    latest = conn.execute('''SELECT * FROM us_pool_snapshots ORDER BY session DESC,phase DESC LIMIT 1''').fetchone()
+    if not latest:
+        return None
+    counts = conn.execute("""SELECT count(*) AS expected,
+        count(*) FILTER(WHERE h.state='ok') AS checked, count(*) FILTER(WHERE h.state='failed') AS failed,
+        coalesce(sum((h.detail::jsonb->>'gaps')::int),0) AS gaps
+        FROM us_pool_entries e LEFT JOIN us_history_state h ON e.security_id=h.security_id
+        AND h.session=? AND h.phase=? WHERE e.snapshot_id=? AND e.member AND e.reason=''""",
+        (latest['session'], latest['phase'], latest['id'])).fetchone()
+    return {**loads(latest['summary']), **dict(counts),
+            **{k: latest[k] for k in ('session', 'phase', 'known_at', 'effective_on')}}
 
 
 class DataOverviewService:
@@ -101,7 +115,7 @@ class DataOverviewService:
                     market_row[field] = int(market_row[field])
                 market_row['coverage'] = market_row['covered_symbols'] / market_row['total_symbols'] if market_row['total_symbols'] else 0
                 rows = conn.execute('''SELECT i.symbol,d.listing_date,
-                    MIN(b.session) AS first_session,
+                    MIN(b.session) AS first_session, MAX(b.session) AS last_session,
                     COUNT(b.session) FILTER(WHERE b.session>=d.listing_date AND b.session=ANY(?::text[])) AS bar_count
                     FROM instruments i LEFT JOIN instrument_listing_dates d ON d.market=i.market AND d.symbol=i.symbol
                     LEFT JOIN market_bars b ON b.market=i.market AND b.symbol=i.symbol
@@ -112,6 +126,27 @@ class DataOverviewService:
                 completeness = summarize_completeness([dict(row) for row in rows], sessions)
                 completeness['listing_date_source'] = 'baostock:ipoDate' if market == 'CN' else 'yahoo:firstTradeDate'
                 market_row['completeness'] = completeness
+                target = str(sessions[-1]) if sessions else None
+                status = conn.execute("""SELECT * FROM daily_checks WHERE market=?
+                    ORDER BY session DESC,phase DESC LIMIT 1""", (market,)).fetchone()
+                maintenance = None
+                if status:
+                    detail = loads(status['detail'])
+                    maintenance = {**dict(status), 'error': detail.get('error', ''),
+                                   'failures': len(detail.get('failures', {})), 'checked': detail.get('checked', 0)}
+                    maintenance.pop('detail')
+                halted = set()
+                if target and market == 'US':
+                    check = conn.execute("SELECT result FROM listing_checks WHERE market='US' AND session=?",
+                                         (target,)).fetchone()
+                    if check:
+                        halted.update(loads(check[0])['halted'])
+                expected = {r['symbol'] for r in rows if target and r['symbol'] not in halted
+                            and (not r['listing_date'] or r['listing_date'] <= target)}
+                arrived = sum(r['symbol'] in expected and r['last_session'] == target for r in rows)
+                market_row.update(target_session=target, expected=len(expected), arrived=arrived,
+                                  missing=len(expected) - arrived, exempt=len(rows) - len(expected) if target else 0,
+                                  pool=_pool_summary(conn) if market == 'US' else None, maintenance=maintenance)
                 markets.append(market_row)
         return {'dataset_count': int(total), 'markets': markets,
                 'raw_fields': ['开盘价', '最高价', '最低价', '收盘价', '成交量', '成交额', '复权口径及数据源']}

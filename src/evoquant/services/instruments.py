@@ -90,8 +90,7 @@ class InstrumentMaster:
                     for item in instruments
                 ],
             )
-            if any(item.market is Market.US for item in instruments):
-                protect_archives(conn)
+            protect_archives(conn)
             if replace_market is not None:
                 if replace_market is Market.US:
                     conn.execute('''INSERT INTO benchmark_bars SELECT * FROM market_bars

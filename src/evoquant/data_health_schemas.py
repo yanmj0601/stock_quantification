@@ -20,7 +20,44 @@ class KlineCompleteness(BaseModel):
     thresholds: list[CompletenessThreshold]
 
 
+class PoolSummary(BaseModel):
+    session: str
+    phase: str
+    known_at: str
+    effective_on: str
+    scanned: int
+    members: int
+    companies: int
+    joins: int
+    exits: int
+    pending: int
+    reasons: dict[str, int]
+    secondary: int
+    expected: int
+    checked: int
+    failed: int
+    gaps: int
+
+
+class CheckStatus(BaseModel):
+    session: str
+    phase: str
+    state: str
+    attempts: int
+    updated_at: str
+    error: str
+    failures: int
+    checked: int
+
+
 class MarketDataOverview(BaseModel):
+    target_session: str | None
+    expected: int
+    arrived: int
+    missing: int
+    exempt: int
+    pool: PoolSummary | None
+    maintenance: CheckStatus | None
     market: str
     total_symbols: int
     covered_symbols: int

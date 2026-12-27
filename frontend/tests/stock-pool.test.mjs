@@ -68,3 +68,16 @@ test('添加自选走共享关注接口，兼容重复添加并保留行情校�
     ['/api/instruments/manual', 'POST', { market: 'CN', symbol: '000001', name: '' }],
   ]);
 });
+
+test('动态池单独请求并展示待核原因，不套用同代码的收藏和自选', () => {
+  for (const scope of ['members', 'pending', 'exits']) {
+    const url = new URL(poolPagePath({ page: 1, pageSize: 50, query: 'B', market: 'CN', scope }), 'http://localhost');
+    assert.equal(url.searchParams.get('dynamic'), scope);
+    assert.equal(url.searchParams.has('market'), false);
+    assert.equal(url.searchParams.has('manual_only'), false);
+  }
+  const rows = [{ market: 'US', symbol: 'B', name: '示例', bar_count: 0, reason: '证券身份变化', history_status: '待核' }];
+  const html = render(StockPoolTable, { rows, pending: '', disabled: false });
+  assert.match(html, /证券身份变化/);
+  assert.doesNotMatch(html, /加入自选|收藏 B/);
+});

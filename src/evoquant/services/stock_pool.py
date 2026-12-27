@@ -56,3 +56,35 @@ class StockPoolService:
             item['bar_count'] = int(item['bar_count'])
         return dict(items=items, total=total, page=page, page_size=page_size,
                     pages=(total + page_size - 1) // page_size)
+
+    def dynamic_page(self, *, page: int, page_size: int, market: Market | None, query: str, view: str) -> dict:
+        """独立浏览最新快照，不根据代码推断旧主档的自选、权限或行情。"""
+        with self.store.connection() as conn:
+            latest = conn.execute("""SELECT id,session,phase,effective_on FROM us_pool_snapshots
+                ORDER BY session DESC,phase DESC LIMIT 1""").fetchone()
+            if not latest or market not in (None, Market.US):
+                return dict(items=[], total=0, page=page, page_size=page_size, pages=0)
+            filters = {'members': 'e.member', 'pending': "e.reason<>''", 'exits': "e.change='exit'"}
+            where = """WHERE e.snapshot_id=? AND strpos(lower(concat_ws(' ',e.symbol,e.name,e.reason)),?)>0
+                       AND """ + filters[view]
+            params = (latest['id'], query.strip().lower())
+            total = conn.execute("SELECT COUNT(*) FROM us_pool_entries e " + where, params).fetchone()[0]
+            rows = conn.execute(f"""WITH page_items AS MATERIALIZED (
+                SELECT e.* FROM us_pool_entries e {where} ORDER BY e.symbol LIMIT ? OFFSET ?
+            ) SELECT e.symbol,e.name,'US' AS market,'' AS name_zh,e.reason,e.change,e.member,
+                '美股动态池' AS index_membership,false AS is_manual,false AS is_favorite,
+                b.bar_count,b.first_session,b.latest_session,
+                CASE WHEN e.reason<>'' THEN '待核' WHEN e.change='exit' THEN '移出'
+                     WHEN h.state='failed' AND h.session=? THEN '回补异常'
+                     WHEN b.latest_session IS DISTINCT FROM ? THEN '待补齐'
+                     WHEN (h.detail::jsonb->>'isolated')::int>0 THEN '早期数据已隔离'
+                     WHEN h.detail::jsonb->>'gaps' NOT IN ('0','') THEN '历史有缺口'
+                     ELSE '已到齐' END AS history_status
+                FROM page_items e LEFT JOIN us_history_state h USING(security_id)
+                LEFT JOIN LATERAL (SELECT count(*) AS bar_count,min(session) AS first_session,
+                    max(session) AS latest_session FROM us_prices b WHERE b.security_id=e.security_id) b ON TRUE
+                ORDER BY e.symbol""",
+                (*params, page_size, (page - 1) * page_size, latest['session'], latest['session'])).fetchall()
+        return dict(items=[dict(r) for r in rows], total=total, page=page, page_size=page_size,
+                    pages=(total + page_size - 1) // page_size, session=latest['session'],
+                    effective_on=latest['effective_on'], phase=latest['phase'])

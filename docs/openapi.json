@@ -373,6 +373,27 @@
               "default": false,
               "title": "Favorites Only"
             }
+          },
+          {
+            "name": "dynamic",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "members",
+                    "pending",
+                    "exits"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dynamic"
+            }
           }
         ],
         "responses": {
@@ -1479,6 +1500,54 @@
         "type": "object",
         "title": "BarSyncRetryCreate"
       },
+      "CheckStatus": {
+        "properties": {
+          "session": {
+            "type": "string",
+            "title": "Session"
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "error": {
+            "type": "string",
+            "title": "Error"
+          },
+          "failures": {
+            "type": "integer",
+            "title": "Failures"
+          },
+          "checked": {
+            "type": "integer",
+            "title": "Checked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session",
+          "phase",
+          "state",
+          "attempts",
+          "updated_at",
+          "error",
+          "failures",
+          "checked"
+        ],
+        "title": "CheckStatus"
+      },
       "CommentCreate": {
         "properties": {
           "content": {
@@ -1776,6 +1845,53 @@
       },
       "MarketDataOverview": {
         "properties": {
+          "target_session": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Session"
+          },
+          "expected": {
+            "type": "integer",
+            "title": "Expected"
+          },
+          "arrived": {
+            "type": "integer",
+            "title": "Arrived"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "exempt": {
+            "type": "integer",
+            "title": "Exempt"
+          },
+          "pool": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PoolSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maintenance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "market": {
             "type": "string",
             "title": "Market"
@@ -1851,6 +1967,13 @@
         },
         "type": "object",
         "required": [
+          "target_session",
+          "expected",
+          "arrived",
+          "missing",
+          "exempt",
+          "pool",
+          "maintenance",
           "market",
           "total_symbols",
           "covered_symbols",
@@ -1909,6 +2032,97 @@
           "reply_to"
         ],
         "title": "Note"
+      },
+      "PoolSummary": {
+        "properties": {
+          "session": {
+            "type": "string",
+            "title": "Session"
+          },
+          "phase": {
+            "type": "string",
+            "title": "Phase"
+          },
+          "known_at": {
+            "type": "string",
+            "title": "Known At"
+          },
+          "effective_on": {
+            "type": "string",
+            "title": "Effective On"
+          },
+          "scanned": {
+            "type": "integer",
+            "title": "Scanned"
+          },
+          "members": {
+            "type": "integer",
+            "title": "Members"
+          },
+          "companies": {
+            "type": "integer",
+            "title": "Companies"
+          },
+          "joins": {
+            "type": "integer",
+            "title": "Joins"
+          },
+          "exits": {
+            "type": "integer",
+            "title": "Exits"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "reasons": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Reasons"
+          },
+          "secondary": {
+            "type": "integer",
+            "title": "Secondary"
+          },
+          "expected": {
+            "type": "integer",
+            "title": "Expected"
+          },
+          "checked": {
+            "type": "integer",
+            "title": "Checked"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "gaps": {
+            "type": "integer",
+            "title": "Gaps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session",
+          "phase",
+          "known_at",
+          "effective_on",
+          "scanned",
+          "members",
+          "companies",
+          "joins",
+          "exits",
+          "pending",
+          "reasons",
+          "secondary",
+          "expected",
+          "checked",
+          "failed",
+          "gaps"
+        ],
+        "title": "PoolSummary"
       },
       "ScheduleUpdate": {
         "properties": {

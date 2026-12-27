@@ -150,22 +150,32 @@ class LongbridgeProvider:
 
     def _fetch(self, session: requests.Session, code: str, start: date,
                end: date, adjust_type: int) -> dict[date, dict]:
-        body = json.dumps({
+        payload = {
             'symbol': code, 'period': 1000, 'adjust_type': adjust_type, 'query_type': 2,
             'trade_session': 0,
             'date_request': {'start_date': start.strftime('%Y%m%d'), 'end_date': end.strftime('%Y%m%d')},
-        }, separators=(',', ':')).encode()
-        _wait_for_request_slot()
+        }
+        data = self._request(session, _PATH, payload)
+        if not data:
+            return {}
+        return self._candles(data, code, start, end)
+
+    def _request(self, session: requests.Session, path: str, data: dict) -> dict:
+        body = json.dumps(data, separators=(',', ':')).encode()
+        if path == _PATH:
+            _wait_for_request_slot()
+        else:
+            _wait_for_quote_slot()
         timestamp = str(int(time.time()))
         canonical = (
-            f'POST|{_PATH}||authorization:{self._access_token}\n'
+            f'POST|{path}||authorization:{self._access_token}\n'
             f'x-api-key:{self._app_key}\nx-timestamp:{timestamp}\n'
             f'|{_SIGNED_HEADERS}|{hashlib.sha1(body).hexdigest()}'
         )
         digest = f'HMAC-SHA256|{hashlib.sha1(canonical.encode()).hexdigest()}'
         signature = hmac.new(self._app_secret.encode(), digest.encode(), hashlib.sha256).hexdigest()
         response = session.post(
-            f'{self._endpoint}{_PATH}', data=body, timeout=20,
+            f'{self._endpoint}{path}', data=body, timeout=20,
             allow_redirects=False,
             headers={
                 'Content-Type': 'application/json', 'Authorization': self._access_token,
@@ -184,18 +194,67 @@ class LongbridgeProvider:
             response.raise_for_status()
             raise
         status = str(payload.get('code')) if isinstance(payload, dict) else ''
-        if status == '301607':
+        if status == '301607' and path == _PATH:
             raise _SymbolQuotaExceeded
         if status == '301606':
             raise _SourceUnavailable('长桥请求频率受限（301606）')
         response.raise_for_status()
         if status == '301603':
             return {}
-        if status != '0' or payload['data']['symbol'] != code:
+        if status != '0' or not isinstance(payload.get('data'), dict):
+            raise ValueError('长桥响应无效')
+        return payload['data']
+
+    def snapshots(self, symbols: list[str]) -> dict[str, tuple[dict, dict]]:
+        """批量报价和市值必须按代码核对，禁止按响应位置配对。"""
+        if not 1 <= len(symbols) <= 500:
+            raise ValueError('每批限 1 至 500 个标的')
+        codes = {s.replace('-', '.') + '.US': s for s in symbols}
+        if len(codes) != len(symbols):
+            raise ValueError('长桥代码重复')
+        with requests.Session() as client:
+            quotes = self._request(client, '/v1/quote/quotes', {'symbol': list(codes)})
+            metrics = self._request(client, '/v1/quote/calc-indexes',
+                                    {'symbols': list(codes), 'calc_index': [1, 8]})
+        def keyed(rows: list[dict]) -> dict:
+            found = {}
+            for row in rows:
+                key = row['symbol']
+                if key not in codes or key in found:
+                    raise ValueError('长桥批量响应存在意外代码或重复')
+                found[key] = row
+            return found
+        prices = keyed(quotes.get('secu_quote', []))
+        values = keyed(metrics.get('security_calc_index', []))
+        return {s: (prices.get(code, {}), values.get(code, {})) for code, s in codes.items()}
+
+    def recent(self, symbol: str, count: int = 5) -> list[ProviderBar]:
+        """常规时段近期日线，与按月计不同标的数的历史接口分离。"""
+        if not 1 <= count <= 1000:
+            raise ValueError('近期日线根数无效')
+        code = symbol.replace('-', '.') + '.US'
+        with requests.Session() as client:
+            def candles(adjust: int) -> dict:
+                data = self._request(client, '/v1/quote/candlesticks', {
+                    'symbol': code, 'count': count, 'period': 1000,
+                    'adjust_type': adjust, 'trade_session': 0})
+                return self._candles(data, code, date.min, date.max)
+            raw, forward = candles(0), candles(1)
+        bars = []
+        for day in sorted(raw.keys() & forward.keys()):
+            try:
+                bars.append(_paired_bar(symbol, day, forward[day], raw[day]))
+            except (ValueError, TypeError, KeyError, OverflowError):
+                logger.warning('长桥近期日线无效 symbol=%s session=%s', symbol, day)
+        return bars
+
+    @staticmethod
+    def _candles(data: dict, code: str, start: date, end: date) -> dict[date, dict]:
+        if data.get('symbol') != code:
             raise ValueError('长桥行情响应无效')
         rows = {}
         conflicts = set()
-        for row in payload['data'].get('candlesticks', []):
+        for row in data.get('candlesticks', []):
             day = datetime.fromtimestamp(int(row['timestamp']), _US_TZ).date()
             if not start <= day <= end or day in conflicts:
                 continue
@@ -240,3 +299,14 @@ def _wait_for_request_slot() -> None:
     with _REQUEST_LOCK:
         time.sleep(max(0, _next_request - time.monotonic()))
         _next_request = time.monotonic() + 0.55
+
+
+_QUOTE_LOCK = threading.Lock()
+_next_quote = 0.0
+
+
+def _wait_for_quote_slot() -> None:
+    global _next_quote
+    with _QUOTE_LOCK:
+        time.sleep(max(0, _next_quote - time.monotonic()))
+        _next_quote = time.monotonic() + .21

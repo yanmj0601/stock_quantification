@@ -1,5 +1,6 @@
 from __future__ import annotations
 import logging
+import os
 import threading
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -7,6 +8,7 @@ from evoquant import __version__
 from evoquant.domain import Market
 from evoquant.services.auth import register_auth
 from evoquant.services.auto_sync import AutoBarSyncService
+from evoquant.services.daily_maintenance import tick
 from evoquant.storage import PostgreSQLStore
 from evoquant.routes.dependencies import ProviderFactory, _store, _provider_factory, _default_provider_factory
 from evoquant.routes import market_data, tasks, research
@@ -70,6 +72,11 @@ def _register_auto_scheduler(app: FastAPI) -> None:
     def start_auto_scheduler() -> None:
         stop_event = app.state.auto_scheduler_stop
         for market in (Market.CN, Market.US):
+            if os.getenv('EVOQUANT_DAILY_POOL') == '1':
+                threading.Thread(
+                    target=_maintenance_loop, args=(app, stop_event, market),
+                    name=f"evoquant-check-{market.value}", daemon=True,
+                ).start()
             threading.Thread(
                 target=_auto_scheduler_loop,
                 args=(app, stop_event, market),
@@ -80,6 +87,14 @@ def _register_auto_scheduler(app: FastAPI) -> None:
     @app.on_event("shutdown")
     def stop_auto_scheduler() -> None:
         app.state.auto_scheduler_stop.set()
+
+
+def _maintenance_loop(app: FastAPI, stop_event: threading.Event, market: Market) -> None:
+    while not stop_event.wait(60):
+        try:
+            tick(_store(app), market)
+        except Exception:
+            LOGGER.exception("收盘复核调度失败 market=%s", market.value)
 
 
 def _auto_scheduler_loop(app: FastAPI, stop_event: threading.Event, market: Market) -> None:

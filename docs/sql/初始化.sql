@@ -219,4 +219,40 @@ CREATE TABLE IF NOT EXISTS schedule_configs (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS bar_revisions (
+    id TEXT PRIMARY KEY, market TEXT NOT NULL, symbol TEXT NOT NULL, session TEXT NOT NULL,
+    previous TEXT NOT NULL, replacement TEXT NOT NULL, recorded_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS daily_checks (
+    market TEXT NOT NULL, session TEXT NOT NULL, phase TEXT NOT NULL, state TEXT NOT NULL,
+    attempts BIGINT NOT NULL, updated_at TEXT NOT NULL, detail TEXT NOT NULL,
+    PRIMARY KEY (market, session, phase)
+);
+CREATE TABLE IF NOT EXISTS us_pool_snapshots (
+    id TEXT PRIMARY KEY, session TEXT NOT NULL, phase TEXT NOT NULL,
+    known_at TEXT NOT NULL, effective_on TEXT NOT NULL, rule TEXT NOT NULL,
+    digest TEXT NOT NULL, summary TEXT NOT NULL,
+    UNIQUE (session, phase)
+);
+CREATE TABLE IF NOT EXISTS us_pool_entries (
+    snapshot_id TEXT NOT NULL REFERENCES us_pool_snapshots(id), symbol TEXT NOT NULL,
+    security_id TEXT NOT NULL, cik TEXT NOT NULL, name TEXT NOT NULL, listed_on TEXT,
+    price NUMERIC, market_cap NUMERIC, member BOOLEAN NOT NULL, reason TEXT NOT NULL,
+    change TEXT NOT NULL, observation TEXT NOT NULL, PRIMARY KEY (snapshot_id, symbol)
+);
+CREATE TABLE IF NOT EXISTS us_prices (
+    security_id TEXT NOT NULL, session TEXT NOT NULL, symbol TEXT NOT NULL,
+    raw_open DOUBLE PRECISION NOT NULL, raw_high DOUBLE PRECISION NOT NULL,
+    raw_low DOUBLE PRECISION NOT NULL, raw_close DOUBLE PRECISION NOT NULL,
+    open DOUBLE PRECISION NOT NULL, high DOUBLE PRECISION NOT NULL,
+    low DOUBLE PRECISION NOT NULL, close DOUBLE PRECISION NOT NULL,
+    volume DOUBLE PRECISION NOT NULL, amount DOUBLE PRECISION NOT NULL,
+    source TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (security_id, session)
+);
+CREATE TABLE IF NOT EXISTS us_history_state (
+    security_id TEXT PRIMARY KEY, symbol TEXT NOT NULL, session TEXT NOT NULL,
+    phase TEXT NOT NULL, state TEXT NOT NULL, attempts BIGINT NOT NULL,
+    detail TEXT NOT NULL, checked_at TEXT NOT NULL
+);
+
 COMMIT;

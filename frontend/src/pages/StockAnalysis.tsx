@@ -5,7 +5,7 @@ import { FetchNotice, Refresh } from '../components/FetchNotice';
 import { useResult } from '../useResult';
 
 type Market = 'US' | 'CN';
-type Scope = 'all' | 'manual' | 'favorites';
+type Scope = 'all' | 'manual' | 'favorites' | 'members' | 'pending' | 'exits';
 type Instrument = {
   symbol: string;
   market: Market | 'CRYPTO';
@@ -14,11 +14,14 @@ type Instrument = {
   index_membership: string;
   is_manual: boolean;
   is_favorite: boolean;
+  reason?: string;
+  history_status?: string;
+  change?: string;
   bar_count: number;
   first_session: string | null;
   latest_session: string | null;
 };
-type InstrumentPage = { items: Instrument[]; total: number; pages: number };
+type InstrumentPage = { items: Instrument[]; total: number; pages: number; session?: string; effective_on?: string; phase?: string };
 type PoolQuery = { market: Market | ''; scope: Scope; query: string; page: number; pageSize: number };
 const marketName = { US: '美股', CN: 'A 股', CRYPTO: '数字货币' };
 const indexName: Record<string, string> = {
@@ -29,7 +32,8 @@ const rowKey = (row: Instrument) => `${row.market}:${row.symbol}`;
 
 export function poolPagePath({ market, scope, query, page, pageSize }: PoolQuery) {
   const params = new URLSearchParams({ page: String(page), page_size: String(pageSize), q: query });
-  if (market) params.set('market', market);
+  if (scope === 'members' || scope === 'pending' || scope === 'exits') params.set('dynamic', scope);
+  else if (market) params.set('market', market);
   if (scope === 'manual') params.set('manual_only', 'true');
   if (scope === 'favorites') params.set('favorites_only', 'true');
   return `/api/instruments/page?${params}`;
@@ -51,10 +55,11 @@ type TableProps = {
 };
 
 export function StockPoolTable({ rows, pending, disabled, onManual, onFavorite }: TableProps) {
+  const dynamic = rows.some(row => !!row.history_status);
   return <div className="table-wrap">
     <table className="pool-table" aria-label="股票池">
-      <thead><tr><th>股票代码</th><th>名称</th><th>市场</th><th>入池来源</th>
-        <th>日线条数</th><th>起始日期</th><th>最新日期</th><th>操作</th></tr></thead>
+      <thead><tr><th>股票代码</th><th>名称</th><th>市场</th><th>{dynamic ? '名单变化 / 待核原因' : '入池来源'}</th>
+        <th>日线条数</th><th>起始日期</th><th>最新日期</th><th>{dynamic ? '行情状态' : '操作'}</th></tr></thead>
       <tbody>{rows.map(row => {
         const key = rowKey(row);
         const favorite = row.is_favorite ? '取消收藏' : '收藏';
@@ -62,24 +67,25 @@ export function StockPoolTable({ rows, pending, disabled, onManual, onFavorite }
         const supported = row.market === 'US' || row.market === 'CN';
         return <tr key={key}>
           <td><div className="stock-symbol-with-favorite">
-            <button type="button" className={`icon-button stock-favorite-button${row.is_favorite ? ' is-favorite' : ''}`}
+            {!dynamic && <button type="button" className={`icon-button stock-favorite-button${row.is_favorite ? ' is-favorite' : ''}`}
               aria-label={`${favorite} ${row.symbol}`} aria-pressed={row.is_favorite}
               title={favorite} disabled={disabled} onClick={() => onFavorite(row)}>
               {pending === 'favorite:' + key ? <LoaderCircle className="stock-loading-spinner" size={16} />
                 : <Star size={16} fill={row.is_favorite ? 'currentColor' : 'none'} />}
-            </button>
+            </button>}
             <strong>{row.symbol}</strong>
           </div></td>
           <td className="pool-name" title={row.name}>{row.name_zh || row.name || '—'}</td>
           <td>{marketName[row.market]}</td>
           <td title={row.index_membership || undefined}>
-            {[indexName[row.index_membership] ?? row.index_membership, row.is_manual && '自选'].filter(Boolean).join(' · ') || '—'}
+            {dynamic ? (row.reason || (row.change === 'join' ? '新入池' : row.change === 'exit' ? '跌破门槛' : '持续达标')) :
+              [indexName[row.index_membership] ?? row.index_membership, row.is_manual && '自选'].filter(Boolean).join(' · ') || '—'}
           </td>
           <td>{row.bar_count.toLocaleString()}</td>
           <td>{row.first_session || '—'}</td>
           <td>{row.latest_session || '—'}</td>
           <td><div className="action-row">
-            {supported && <button type="button" className="small-button" aria-label={`${manual} ${row.symbol}`}
+            {dynamic ? row.history_status : supported && <button type="button" className="small-button" aria-label={`${manual} ${row.symbol}`}
               disabled={disabled} onClick={() => onManual(row)}>
               {pending === 'manual:' + key ? (row.is_manual ? '移出中…' : '添加中…') : manual}
             </button>}
@@ -101,6 +107,7 @@ export default function StockAnalysis() {
   const [pending, setPending] = useState('');
   const [notice, setNotice] = useState<{ text: string; failed?: boolean }>();
   const [showAdd, setShowAdd] = useState(false);
+  const dynamic = scope === 'members' || scope === 'pending' || scope === 'exits';
   const path = poolPagePath({ market, scope, query: search, page, pageSize });
   const result = useResult<InstrumentPage>(path);
   const { data, busy, error, refresh } = result;
@@ -177,11 +184,13 @@ export default function StockAnalysis() {
   return <div className="stock-pool">
     <div className="pool-header">
       <div className="action-row">
-        <select aria-label="股票市场" value={market} onChange={e => { setMarket(e.target.value as Market | ''); setPage(1); }}>
+        <select aria-label="股票市场" disabled={dynamic} value={dynamic ? 'US' : market} onChange={e => { setMarket(e.target.value as Market | ''); setPage(1); }}>
           <option value="">全部市场</option><option value="US">美股</option><option value="CN">A 股</option>
         </select>
         <select aria-label="股票池范围" value={scope} onChange={e => { setScope(e.target.value as Scope); setPage(1); }}>
-          <option value="all">全部股票</option><option value="manual">自选</option><option value="favorites">收藏</option>
+          <option value="all">全部股票</option>
+          <option value="members">美股动态池</option><option value="pending">动态池待核</option>
+          <option value="exits">本次移出</option><option value="manual">自选</option><option value="favorites">收藏</option>
         </select>
         <input type="search" size={32} aria-label="搜索股票代码、名称或板块" placeholder="搜索股票代码、名称或板块"
           maxLength={100} value={query} onChange={e => setQuery(e.target.value)} />
@@ -192,7 +201,10 @@ export default function StockAnalysis() {
           onClick={() => setShowAdd(open => !open)}><Plus size={15} />添加自选</button>
       </div>
     </div>
-    <p className="muted-copy">自选全平台共享，随所属市场同步行情。星标收藏仅自己可见。</p>
+    <p className="muted-copy">{dynamic ? <>
+      按未复权收盘价 ≥ 2 美元且总市值 ≥ 10 亿美元筛选。待核时沿用上次资格，暂停研究使用。
+      {data?.session && <><br />{data.session} {data.phase === 'final' ? '复核' : '初筛'} · {data.effective_on} 生效 · 与指数和自选独立维护</>}
+    </> : '自选全平台共享，随所属市场同步行情。星标收藏仅自己可见。'}</p>
     {showAdd && <section className="pool-section">
       <h2>添加自选股票</h2>
       <form className="action-row" onSubmit={submitStock} aria-busy={pending === 'add'}>

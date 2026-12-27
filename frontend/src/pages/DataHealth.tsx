@@ -13,6 +13,12 @@ type MarketData = {
   market: Market; total_symbols: number; covered_symbols: number; bar_count: number;
   history_250_symbols: number; coverage: number; first_session: string | null;
   latest_session: string | null; oldest_latest_session: string | null; active_job: Job | null;
+  target_session: string | null; expected: number; arrived: number; missing: number; exempt: number;
+  maintenance: { session: string; phase: string; state: string; error: string; attempts: number;
+    updated_at: string; failures: number; checked: number } | null;
+  pool: { session: string; phase: string; known_at: string; effective_on: string; scanned: number;
+    members: number; companies: number; pending: number; joins: number; exits: number; checked: number;
+    expected: number; failed: number; gaps: number; reasons: Record<string, number> } | null;
   completeness: {
     calendar_available: boolean; window_start: string | null; as_of_session: string | null;
     assessed_symbols: number; unknown_listing_symbols: number; not_yet_listed_symbols: number;
@@ -20,6 +26,7 @@ type MarketData = {
     thresholds: {threshold: number; symbols: number; ratio: number}[];
   };
 };
+const stateNames: Record<string, string> = {done: '完成', partial: '部分完成', running: '进行中', blocked: '已暂停', retry: '等待重试'};
 type Overview = { markets: MarketData[] };
 const running = (job?: Job) => !!job && ['queued', 'running', 'cancelling'].includes(job.status);
 const count = (value: number) => value.toLocaleString('zh-CN');
@@ -86,13 +93,32 @@ export default function DataHealth() {
     {!data && <div className="empty-state">{error ? '数据概况加载失败，请刷新重试。' : '正在读取数据概况…'}</div>}
     <div className="panel-grid market-data-grid">{data?.markets.map(row => {
       const job = jobs[row.market];
+      const fresh = !!row.target_session && row.expected > 0 && row.missing === 0;
+      const pool = row.pool;
+      const check = row.maintenance;
       const busy = !!pending[row.market] || running(job);
       const progress = Math.round(Math.min(1, Math.max(0, job?.progress ?? 0)) * 100);
       return <section className="panel" key={row.market}>
-        <div className="panel-header"><h2>{row.market === 'US' ? '美股' : 'A股'}</h2><span className={`badge ${row.coverage >= .7 ? 'active' : 'watch'}`}>{row.coverage >= .7 ? '覆盖达标' : '待补齐'}</span></div>
+        <div className="panel-header"><h2>{row.market === 'US' ? '美股' : 'A股'}</h2><span className={`badge ${fresh ? 'active' : 'watch'}`}>{fresh ? '目标日到齐' : '待补齐'}</span></div>
         <p className="inline-message">{row.market === 'US' ? '标普500＋标普400＋标普600 · Yahoo 主源 / Tiingo 备用' : '中证800＋中证1000 · BaoStock 主源 / Yahoo 备用'}</p>
+        <p className="inline-message">{row.target_session ?? '日历不可用'} · 实到 {row.arrived} / 应到 {row.expected} · 缺 {row.missing} · 豁免 {row.exempt}</p>
+        {check && <p className="inline-message">{check.session} {row.market === 'US' ? '动态池' : '日线'}{check.phase === 'final' ? '复核' : '初筛'}{stateNames[check.state]} · 第 {check.attempts} 次 · 失败 {check.failures}
+          {check.error && ` · ${check.error}`} · {new Date(check.updated_at).toLocaleString('zh-CN')}</p>}
+        {pool && <section className="kline-completeness" aria-label="美股动态池">
+          <div className="panel-header"><h3>美股动态池</h3><span className="inline-message">{pool.session} {pool.phase === 'final' ? '复核' : '初筛'}</span></div>
+          <p className="inline-message">{pool.effective_on} 生效 · 价格 ≥ 2 美元 · 市值 ≥ 10 亿美元</p>
+          <div className="metric-grid">
+            <div><span>入池代码 / 公司</span><strong>{count(pool.members)} / {count(pool.companies)}</strong></div>
+            <div><span>日线已核 / 应核</span><strong>{count(pool.checked)} / {count(pool.expected)}</strong></div>
+            <div><span>本次加入 / 移出</span><strong>{count(pool.joins)} / {count(pool.exits)}</strong></div>
+            <div><span>待核 / 扫描</span><strong>{count(pool.pending)} / {count(pool.scanned)}</strong></div>
+          </div>
+          <p className="inline-message">回补失败 {pool.failed} 只 · 已存区间缺 {count(pool.gaps)} 根 · 在股票池中查看明细</p>
+          {pool.pending > 0 && <details><summary>待核原因</summary><p className="inline-message">
+            {Object.entries(pool.reasons).map(([reason, n]) => `${reason} ${n}`).join(' · ')}</p></details>}
+        </section>}
         <div className="metric-grid">
-          <div><span>行情覆盖率</span><strong>{(row.coverage * 100).toFixed(1)}%</strong></div>
+          <div><span>历史有数据占比</span><strong>{(row.coverage * 100).toFixed(1)}%</strong></div>
           <div><span>有行情 / 可交易股票</span><strong>{count(row.covered_symbols)} / {count(row.total_symbols)}</strong></div>
           <div><span>已缓存日K</span><strong>{count(row.bar_count)} 条</strong></div>
           <div><span>至少250根日K</span><strong>{count(row.history_250_symbols)} 只</strong></div>

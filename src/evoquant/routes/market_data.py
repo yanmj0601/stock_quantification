@@ -1,7 +1,7 @@
 from __future__ import annotations
 from functools import lru_cache
 from datetime import timedelta
-from typing import Any
+from typing import Any, Literal
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from evoquant.domain import Market
 from evoquant.services.security_lifecycle import Lifecycle, LifecycleReport
@@ -94,7 +94,13 @@ def register_routes(app: FastAPI) -> None:
         q: str = Query(default="", max_length=100),
         manual_only: bool = False,
         favorites_only: bool = False,
+        dynamic: Literal["members", "pending", "exits"] | None = None,
     ) -> dict[str, Any]:
+        if dynamic:
+            if manual_only or favorites_only or market not in (None, Market.US):
+                raise HTTPException(status_code=400, detail="美股动态池不能与其他市场、自选或收藏同时筛选")
+            return StockPoolService(_store(app)).dynamic_page(
+                page=page, page_size=page_size, market=market, query=q, view=dynamic)
         return StockPoolService(_store(app)).page(
             page=page, page_size=page_size, market=market, query=q, manual_only=manual_only,
             username=request.state.user['username'], favorites_only=favorites_only)

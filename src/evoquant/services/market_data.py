@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from evoquant.services.security_lifecycle import eligible
-from evoquant.services.kline_completeness import latest_completed_session, session_close
+from evoquant.services.kline_completeness import latest_completed_session, session_close, session_closes
 from evoquant.domain import Market, new_id, utc_now
 from evoquant.providers.base import MarketDataProvider, ProviderBar
 from evoquant.providers.failover import FailoverProvider, provider_failure
@@ -150,7 +150,7 @@ class MarketDataService:
         end = closed_daily_end(market, end)
         requested = list(dict.fromkeys(symbols))
         floors = {}
-        if market is Market.US:
+        if market in (Market.US, Market.CN):
             with self.store.connection() as conn:
                 requested = eligible(conn, market, requested, end)
                 if symbols and not requested:
@@ -158,7 +158,7 @@ class MarketDataService:
                 # 部分供应商把母公司的历史复制到分拆后的代码，整段重取时也要截断。
                 floors = {s: date.fromisoformat(row['effective_on']) for row in conn.execute(
                     """SELECT activated,effective_on FROM security_events
-                       WHERE market='US' AND kind='spinoff'""").fetchall() for s in loads(row['activated'])}
+                       WHERE market='US' AND kind='spinoff'""").fetchall() for s in loads(row['activated'])} if market is Market.US else {}
         started_at = utc_now().isoformat()
         reasons: dict[str, str] = {}
         required = getattr(provider, 'required_session', None)
@@ -207,6 +207,16 @@ class MarketDataService:
         wanted = set(requested)
         provider_bars = [bar for bar in provider_bars
                          if bar.symbol in wanted and bar.market is market and bar.session <= end]
+        unique = {}
+        conflicts = set()
+        for bar in provider_bars:
+            key = (bar.symbol, bar.session)
+            if key in unique and bar != unique[key]:
+                conflicts.add(bar.symbol)
+                reasons[bar.symbol] = '同日行情冲突'
+            unique[key] = bar
+        duplicates = len(provider_bars) - len(unique)
+        provider_bars = [bar for bar in unique.values() if bar.symbol not in conflicts]
         provider_bars = self._consistent_sources(provider, provider_bars, requested, market, end, timeframe, reasons)
         provider_bars = [bar for bar in provider_bars if bar.symbol in wanted and bar.market is market
                          and floors.get(bar.symbol, date.min) <= bar.session <= end]
@@ -240,9 +250,9 @@ class MarketDataService:
         with self.store.connection() as conn:
             if before_write is not None:
                 before_write(conn)
-            if market is Market.US and bars:
+            if bars:
                 # 外部拉取期间可能已归档，写入前在股票池锁下复核。
-                conn.execute("SELECT pg_advisory_xact_lock(hashtext('evoquant:universe:US'))")
+                conn.execute("SELECT pg_advisory_xact_lock(hashtext(?))", (f"evoquant:universe:{market.value}",))
                 if eligible(conn, market, requested, end) != requested:
                     raise RuntimeError('证券状态已变化，取消本批写入')
             conn.executemany(
@@ -325,7 +335,8 @@ class MarketDataService:
                     dumps(list(job.failures)),
                 ),
             )
-        self.quality_report(job.id, market, start, end, symbols=requested)
+        self.quality_report(job.id, market, start, end, symbols=requested,
+                            starts=starts_by_symbol, duplicates=duplicates, floors=floors)
         return job
 
     def _consistent_sources(self, provider, bars, requested, market, end, timeframe, reasons=None):
@@ -337,7 +348,7 @@ class MarketDataService:
             and (bar.adjustment.cash_dividend or bar.adjustment.split_ratio)
         }
         inspected = {bar.symbol for bar in bars if isinstance(bar, ProviderBar)
-                     and (refresh_source or bar.source == 'baostock' or bar.symbol in action_symbols)}
+                     and (refresh_source or bar.source in ('baostock', 'yfinance:ohlc-v2') or bar.symbol in action_symbols)}
         if not inspected:
             return bars
         refresh_source = refresh_source or (
@@ -347,6 +358,14 @@ class MarketDataService:
         with self.store.connection() as conn:
             cached = conn.execute(f'''SELECT symbol,session,source,close FROM market_bars
                 WHERE market=? AND symbol IN ({placeholders})''', (market.value, *inspected)).fetchall()
+            # 早期离线补齐曾把末日价格延续在旧复权基准上。即使来源名一样也要复查。
+            yahoo = {b.symbol for b in bars if b.source == 'yfinance:ohlc-v2' and b.symbol in inspected}
+            factors = dict(conn.execute('''SELECT i.symbol,a.adjustment_factor
+                FROM unnest(?::text[]) i(symbol) CROSS JOIN LATERAL (
+                    SELECT adjustment_factor FROM market_bar_adjustments
+                    WHERE market='US' AND symbol=i.symbol AND source='yfinance:ohlc-v2'
+                    ORDER BY session DESC LIMIT 1) a WHERE a.adjustment_factor>1.00001''',
+                (list(yahoo),)).fetchall()) if yahoo and market == Market.US else {}
         history = {}
         for row in cached:
             history.setdefault(row['symbol'], []).append(row)
@@ -361,7 +380,10 @@ class MarketDataService:
             longbridge_refresh = any(
                 isinstance(bar, ProviderBar) and bar.source == 'longbridge' for bar in received
             )
-            if old and (symbol in action_symbols or longbridge_refresh
+            last = max(received, key=lambda b: b.session)
+            scale_changed = (symbol in factors and last.source == 'yfinance:ohlc-v2'
+                             and last.adjustment and abs(last.adjustment.factor / factors[symbol] - 1) > .00001)
+            if old and (symbol in action_symbols or longbridge_refresh or scale_changed
                         or {row['source'] for row in old} != incoming_sources
                         or ('baostock' in incoming_sources and _baostock_requires_refresh(old, received))):
                 # 公司行动或换源时对齐整段行情，覆盖齐全后才在同一事务更新。
@@ -483,7 +505,8 @@ class MarketDataService:
 
     def quality_report(
         self, sync_job_id: str, market: Market, start: date, end: date,
-        *, symbols: list[str] | None = None,
+        *, symbols: list[str] | None = None, starts: dict[str, date] | None = None,
+        duplicates: int = 0, floors: dict[str, date] | None = None,
     ) -> QualitySummary:
         symbol_filter = ''
         parameters = [market.value, start.isoformat(), end.isoformat()]
@@ -500,12 +523,27 @@ class MarketDataService:
                 """,
                 tuple(parameters),
             ).fetchall()
+            listed = {row['symbol']: date.fromisoformat(row['listing_date'])
+                      for row in conn.execute(
+                          "SELECT symbol,listing_date FROM instrument_listing_dates "
+                          "WHERE market=? AND symbol=ANY(?) AND listing_date IS NOT NULL",
+                          (market.value, symbols if symbols is not None else list({r['symbol'] for r in rows})),
+                      ).fetchall()}
         bars = [_bar_from_row(row) for row in rows]
+        # 按交易日、逐股增量起点和已知上市下界计算。历史无停牌证据时记录为待核缺口。
+        sessions = set(session_closes(market, start, end))
+        present = {(bar.symbol, bar.session) for bar in bars}
+        targets = set(symbols) if symbols is not None else {bar.symbol for bar in bars}
+        missing = 0
+        for symbol in targets:
+            first = max((starts or {}).get(symbol, start), listed.get(symbol, start),
+                        (floors or {}).get(symbol, start))
+            missing += sum(day >= first and (symbol, day) not in present for day in sessions)
         summary = QualitySummary(
             sync_job_id=sync_job_id,
             market=market,
-            missing_bars=0,
-            duplicate_bars=0,
+            missing_bars=missing,
+            duplicate_bars=duplicates,
             price_anomalies=sum(1 for bar in bars if _is_price_anomaly(bar)),
             suspended_count=sum(1 for bar in bars if bar.suspended),
             limit_up_count=sum(1 for bar in bars if bar.limit_up),
