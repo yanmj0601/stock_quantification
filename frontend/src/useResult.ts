@@ -3,7 +3,7 @@ import { apiGet } from './api';
 
 /** 页面可见时轮询。切换地址时不复用上一课题的结果，不让迟到响应覆盖当前详情。 */
 export function useResult<T>(path?: string, poll = false, interval = 15000,
-  load: (url: string, signal: AbortSignal, previous?: T) => Promise<T> = apiGet<T>) {
+  load: (url: string, signal: AbortSignal, previous?: T) => Promise<T> = apiGet<T>, refreshKey = 0) {
   const [result, setResult] = useState<{ path: string; data?: T; error?: string }>();
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -33,7 +33,7 @@ export function useResult<T>(path?: string, poll = false, interval = 15000,
     }
     void read(path);
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [path, revision, poll, interval, load]);
+  }, [path, revision, poll, interval, load, refreshKey]);
   const current = result?.path === path ? result : undefined;
   return { data: current?.data, error: current?.error, busy: !!path && (busy || !current), refresh };
 }

@@ -1230,6 +1230,177 @@
         ]
       }
     },
+    "/api/paper-accounts": {
+      "get": {
+        "summary": "Paper Accounts",
+        "operationId": "paper_accounts_api_paper_accounts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Account"
+                  },
+                  "type": "array",
+                  "title": "Response Paper Accounts Api Paper Accounts Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/paper-accounts/{key}": {
+      "get": {
+        "summary": "Paper Report",
+        "operationId": "paper_report_api_paper_accounts__key__get",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "session",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session"
+            }
+          },
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Symbol"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "策略或快照不存在"
+          },
+          "400": {
+            "description": "版本或标的无效"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      },
+      "patch": {
+        "summary": "Switch Paper Account",
+        "operationId": "switch_paper_account_api_paper_accounts__key__patch",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperSwitch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "策略或快照不存在"
+          },
+          "400": {
+            "description": "版本或标的无效"
+          },
+          "403": {
+            "description": "仅管理员可启停"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/auth/login": {
       "post": {
         "summary": "Login",
@@ -1423,6 +1594,167 @@
   },
   "components": {
     "schemas": {
+      "Account": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "market": {
+            "type": "string",
+            "title": "Market"
+          },
+          "symbols": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Symbols"
+          },
+          "benchmark": {
+            "type": "string",
+            "title": "Benchmark"
+          },
+          "capital": {
+            "type": "integer",
+            "title": "Capital"
+          },
+          "fee_bps": {
+            "type": "integer",
+            "title": "Fee Bps"
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "paused",
+              "ready",
+              "running",
+              "waiting",
+              "current",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "last_session": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Session"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "changed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At"
+          },
+          "changed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By"
+          },
+          "equity": {
+            "type": "number",
+            "title": "Equity"
+          },
+          "daily_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Return"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "version",
+          "description",
+          "market",
+          "symbols",
+          "benchmark",
+          "capital",
+          "fee_bps",
+          "account_id",
+          "available",
+          "enabled",
+          "status",
+          "message",
+          "last_session",
+          "checked_at",
+          "changed_at",
+          "changed_by",
+          "equity",
+          "daily_return"
+        ],
+        "title": "Account"
+      },
       "Action": {
         "properties": {
           "symbol": {
@@ -1499,6 +1831,39 @@
         },
         "type": "object",
         "title": "BarSyncRetryCreate"
+      },
+      "Candle": {
+        "properties": {
+          "session": {
+            "type": "string",
+            "title": "Session"
+          },
+          "open": {
+            "type": "number",
+            "title": "Open"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session",
+          "open",
+          "high",
+          "low",
+          "close"
+        ],
+        "title": "Candle"
       },
       "CheckStatus": {
         "properties": {
@@ -1629,6 +1994,80 @@
           "raw_fields"
         ],
         "title": "DataHealthOverview"
+      },
+      "Fill": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "quantity": {
+            "type": "integer",
+            "maximum": 10000000000.0,
+            "minimum": -10000000000.0,
+            "title": "Quantity"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Reason"
+          },
+          "session": {
+            "type": "string",
+            "title": "Session"
+          },
+          "decision": {
+            "type": "string",
+            "title": "Decision"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "buy",
+              "sell"
+            ],
+            "title": "Side"
+          },
+          "price": {
+            "type": "number",
+            "title": "Price"
+          },
+          "amount": {
+            "type": "number",
+            "title": "Amount"
+          },
+          "fee": {
+            "type": "number",
+            "title": "Fee"
+          },
+          "profit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "quantity",
+          "reason",
+          "session",
+          "decision",
+          "side",
+          "price",
+          "amount",
+          "fee",
+          "profit"
+        ],
+        "title": "Fill"
       },
       "HTTPValidationError": {
         "properties": {
@@ -1988,6 +2427,60 @@
         ],
         "title": "MarketDataOverview"
       },
+      "Metrics": {
+        "properties": {
+          "drawdown": {
+            "type": "number",
+            "title": "Drawdown"
+          },
+          "turnover": {
+            "type": "number",
+            "title": "Turnover"
+          },
+          "annualized": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annualized"
+          },
+          "win_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Rate"
+          },
+          "payoff": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payoff"
+          }
+        },
+        "type": "object",
+        "required": [
+          "drawdown",
+          "turnover",
+          "annualized",
+          "win_rate",
+          "payoff"
+        ],
+        "title": "Metrics"
+      },
       "Note": {
         "properties": {
           "seq": {
@@ -2032,6 +2525,156 @@
           "reply_to"
         ],
         "title": "Note"
+      },
+      "Order": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "quantity": {
+            "type": "integer",
+            "maximum": 10000000000.0,
+            "minimum": -10000000000.0,
+            "title": "Quantity"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "quantity",
+          "reason"
+        ],
+        "title": "Order"
+      },
+      "PaperDay": {
+        "properties": {
+          "session": {
+            "type": "string",
+            "title": "Session"
+          },
+          "equity": {
+            "type": "number",
+            "title": "Equity"
+          },
+          "daily_return": {
+            "type": "number",
+            "title": "Daily Return"
+          },
+          "benchmark": {
+            "type": "number",
+            "title": "Benchmark"
+          },
+          "recorded_at": {
+            "type": "string",
+            "title": "Recorded At"
+          },
+          "cash": {
+            "type": "number",
+            "title": "Cash"
+          },
+          "daily_pnl": {
+            "type": "number",
+            "title": "Daily Pnl"
+          },
+          "realized": {
+            "type": "number",
+            "title": "Realized"
+          },
+          "positions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Position"
+            },
+            "type": "object",
+            "title": "Positions"
+          },
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/Order"
+            },
+            "type": "array",
+            "title": "Orders"
+          },
+          "fills": {
+            "items": {
+              "$ref": "#/components/schemas/Fill"
+            },
+            "type": "array",
+            "title": "Fills"
+          },
+          "notices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session",
+          "equity",
+          "daily_return",
+          "benchmark",
+          "recorded_at",
+          "cash",
+          "daily_pnl",
+          "realized",
+          "positions",
+          "orders",
+          "fills",
+          "notices"
+        ],
+        "title": "PaperDay"
+      },
+      "PaperSwitch": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "PaperSwitch"
+      },
+      "Point": {
+        "properties": {
+          "session": {
+            "type": "string",
+            "title": "Session"
+          },
+          "equity": {
+            "type": "number",
+            "title": "Equity"
+          },
+          "daily_return": {
+            "type": "number",
+            "title": "Daily Return"
+          },
+          "benchmark": {
+            "type": "number",
+            "title": "Benchmark"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session",
+          "equity",
+          "daily_return",
+          "benchmark"
+        ],
+        "title": "Point"
       },
       "PoolSummary": {
         "properties": {
@@ -2123,6 +2766,107 @@
           "gaps"
         ],
         "title": "PoolSummary"
+      },
+      "Position": {
+        "properties": {
+          "quantity": {
+            "type": "integer",
+            "title": "Quantity"
+          },
+          "cost": {
+            "type": "number",
+            "title": "Cost"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "profit": {
+            "type": "number",
+            "title": "Profit"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "since": {
+            "type": "string",
+            "title": "Since"
+          }
+        },
+        "type": "object",
+        "required": [
+          "quantity",
+          "cost",
+          "close",
+          "value",
+          "profit",
+          "days",
+          "since"
+        ],
+        "title": "Position"
+      },
+      "Report": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/Account"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaperDay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "curve": {
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "type": "array",
+            "title": "Curve"
+          },
+          "candles": {
+            "items": {
+              "$ref": "#/components/schemas/Candle"
+            },
+            "type": "array",
+            "title": "Candles"
+          },
+          "fills": {
+            "items": {
+              "$ref": "#/components/schemas/Fill"
+            },
+            "type": "array",
+            "title": "Fills"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Metrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "account",
+          "day",
+          "curve",
+          "candles",
+          "fills",
+          "metrics"
+        ],
+        "title": "Report"
       },
       "ScheduleUpdate": {
         "properties": {

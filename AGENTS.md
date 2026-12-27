@@ -13,6 +13,7 @@
 | 服务分层、数据流或调度 | [系统架构](docs/系统架构设计文档.md) |
 | 表、字段、约束或索引 | [数据库设计](docs/数据库设计文档.md) · [初始化 SQL](docs/sql/初始化.sql) · [代码 DDL](src/evoquant/storage.py) |
 | 路由、参数、响应、状态码 | [接口设计](docs/接口设计文档.md) · [OpenAPI](docs/openapi.json) · 前端调用 |
+| 新增日线模拟策略、检查账户与发布 | [模拟规则](docs/平台使用指南.md#策略运行) · [交付步骤](docs/NAS部署指南.md#发布模拟策略) · [策略注册表](src/evoquant/strategies/__init__.py) |
 | 测试与发布、镜像、代理、恢复 | [统一开发部署流程](../统一开发部署流程.md) · [NAS 部署指南](docs/NAS部署指南.md) |
 | 开发命令与工具链 | 本文件与 [README](README.md) |
 

@@ -11,7 +11,7 @@ from evoquant.services.auto_sync import AutoBarSyncService
 from evoquant.services.daily_maintenance import tick
 from evoquant.storage import PostgreSQLStore
 from evoquant.routes.dependencies import ProviderFactory, _store, _provider_factory, _default_provider_factory
-from evoquant.routes import market_data, tasks, research
+from evoquant.routes import market_data, tasks, research, paper
 
 ADMIN_CONSOLE_ORIGINS = (
     "http://127.0.0.1:5173",
@@ -35,6 +35,7 @@ def create_app(
     app.state.store_lock = threading.Lock()
     app.state.provider_factory = provider_factory or (lambda market: _default_provider_factory(market, _store(app)))
     app.state.auto_scheduler_stop = threading.Event()
+    app.state.paper_wake = threading.Event()
     if enable_auto_scheduler:
         _register_auto_scheduler(app)
     def close_store() -> None:
@@ -71,6 +72,9 @@ def _register_auto_scheduler(app: FastAPI) -> None:
     @app.on_event("startup")
     def start_auto_scheduler() -> None:
         stop_event = app.state.auto_scheduler_stop
+        if os.environ.get('EVOQUANT_PAPER_ENABLED', '1') == '1':
+            threading.Thread(target=_paper_loop, args=(app, stop_event),
+                             name='evoquant-paper', daemon=True).start()
         for market in (Market.CN, Market.US):
             if os.getenv('EVOQUANT_DAILY_POOL') == '1':
                 threading.Thread(
@@ -87,6 +91,18 @@ def _register_auto_scheduler(app: FastAPI) -> None:
     @app.on_event("shutdown")
     def stop_auto_scheduler() -> None:
         app.state.auto_scheduler_stop.set()
+        app.state.paper_wake.set()
+
+
+def _paper_loop(app: FastAPI, stop_event: threading.Event) -> None:
+    from evoquant.services.paper_runtime import PaperRuntime
+    while not stop_event.is_set():
+        app.state.paper_wake.clear()
+        try:
+            PaperRuntime(_store(app)).tick()
+        except Exception:
+            LOGGER.exception('模拟账户调度轮询失败')
+        app.state.paper_wake.wait(60)
 
 
 def _maintenance_loop(app: FastAPI, stop_event: threading.Event, market: Market) -> None:
@@ -106,7 +122,7 @@ def _auto_scheduler_loop(app: FastAPI, stop_event: threading.Event, market: Mark
 
 
 def register_routes(app: FastAPI) -> None:
-    for module in (market_data, tasks, research):
+    for module in (market_data, tasks, research, paper):
         module.register_routes(app)
 
 

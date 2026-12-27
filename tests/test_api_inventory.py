@@ -56,6 +56,11 @@ def test_every_openapi_operation_has_successful_authenticated_workflow(monkeypat
     login = request('POST', '/api/auth/login', {'username': 'admin', 'password': os.environ['EVOQUANT_ADMIN_PASSWORD']})
     client.headers['Authorization'] = 'Bearer ' + login['token']
     request('GET', '/api/auth/me')
+    account = request('GET', '/api/paper-accounts')[0]
+    account_path = '/api/paper-accounts/' + account['key']
+    assert request('GET', account_path)['day'] is None
+    assert request('PATCH', account_path, {'enabled': True})['enabled']
+    assert not request('PATCH', account_path, {'enabled': False})['enabled']
     request('GET', '/api/users')
     request('POST', '/api/users', {'username': 'inventory-user', 'password': 'test-user-password'}, 201)
     request('PATCH', '/api/users/inventory-user', {'active': False})

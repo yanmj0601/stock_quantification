@@ -2,6 +2,34 @@
 -- 已有旧表原样保留，初始化不会迁移或删除历史策略与回测数据。
 BEGIN;
 
+CREATE TABLE IF NOT EXISTS paper_accounts (
+    id TEXT PRIMARY KEY,
+    strategy_key TEXT NOT NULL UNIQUE,
+    definition TEXT NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    status TEXT NOT NULL DEFAULT 'paused',
+    message TEXT NOT NULL DEFAULT '',
+    activated_at TEXT,
+    trade_from TEXT,
+    last_session TEXT,
+    checked_at TEXT,
+    attempt TEXT,
+    lease_until TEXT,
+    changed_by TEXT NOT NULL,
+    changed_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS paper_days (
+    account_id TEXT NOT NULL REFERENCES paper_accounts(id),
+    session TEXT NOT NULL,
+    equity DOUBLE PRECISION NOT NULL,
+    daily_return DOUBLE PRECISION NOT NULL,
+    benchmark DOUBLE PRECISION NOT NULL,
+    snapshot TEXT NOT NULL,
+    input_hash TEXT NOT NULL,
+    recorded_at TEXT NOT NULL,
+    PRIMARY KEY (account_id, session)
+);
+
 CREATE TABLE IF NOT EXISTS research_topics (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,

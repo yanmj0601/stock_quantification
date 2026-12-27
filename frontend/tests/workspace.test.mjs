@@ -11,12 +11,13 @@ const server = await createServer({
 after(() => server.close());
 const render = (component, props) => renderToStaticMarkup(React.createElement(component, props));
 
-test('主导航只显示研究中心、股票池与系统，旧回放地址安全返回研究中心', async () => {
+test('主导航显示研究中心、策略运行、股票池与系统，旧回放地址安全返回研究中心', async () => {
   const { readPage, visibleRoute } = await server.ssrLoadModule('/src/navigation.ts');
   const { WorkspaceNav, SectionNav } = await server.ssrLoadModule('/src/App.tsx');
   const html = render(WorkspaceNav, {active:'research'});
-  for (const text of ['研究中心', '股票池', '系统管理']) assert.ok(html.includes(text));
+  for (const text of ['研究中心', '策略运行', '股票池', '系统管理']) assert.ok(html.includes(text));
   assert.doesNotMatch(html, /单股择时|组合持仓|回放/);
+  assert.equal(readPage('#/paper').page, 'paper');
   assert.equal(readPage('#/stockPool').page, 'stockPool');
   assert.equal(readPage('#/research/topic_abcdef012345').topicId, 'topic_abcdef012345');
   for (const hash of ['', '#/signals', '#/timing/x/y', '#/portfolio/x', '#/research/%', '#/research/a%2Fb']) {
@@ -62,4 +63,18 @@ test('长程课题轮询时只取新增记录并保留引用序号', async t => 
   assert.equal(await readDiscussion(path, signal, changed), changed);
   assert.deepEqual((await readDiscussion(path, signal)).notes, rows);
   assert.deepEqual(requests, ['1', '2', null]);
+});
+
+test('模拟账户只有管理员可启停，未产生日报时收益留空', async () => {
+  const { Accounts, Trades } = await server.ssrLoadModule('/src/pages/Paper.tsx');
+  const account = { key:'sample', name:'模拟一号', market:'US', version:'1', equity:1000, capital:1000,
+    available:true, enabled:false, status:'paused', daily_return:null };
+  const props = { list:[account], active:'sample', busy:false };
+  assert.doesNotMatch(render(Accounts, {...props, admin:false}), /启动|<th>操作|0.00%/);
+  assert.match(render(Accounts, {...props, admin:true}), /启动/);
+  assert.match(render(Accounts, {...props, admin:true, list:[{...account, enabled:true, status:'waiting'}]}), /等待行情.*暂停/);
+  const fill = { session:'2026-01-06', decision:'2026-01-05', side:'buy', symbol:'AAA', quantity:25, price:10,
+    amount:250, fee:0.5, profit:null, reason:'<b>目标仓位变化</b>' };
+  const html = render(Trades, { fills:[fill] });
+  assert.match(html, /2026-01-06.*买入.*2026-01-05.*&lt;b&gt;/);
 });

@@ -1,6 +1,7 @@
 import {
   Activity,
   FlaskConical,
+  ChartNoAxesCombined,
   Settings,
   ListTree,
 } from "lucide-react";
@@ -11,12 +12,14 @@ import type { User } from './pages/Users';
 import { apiGet, apiPost, setAuthToken } from './api';
 
 const Research = lazy(() => import('./pages/Research'));
+const Paper = lazy(() => import('./pages/Paper'));
 const StockAnalysis = lazy(() => import('./pages/StockAnalysis'));
 const DataHealth = lazy(() => import('./pages/DataHealth'));
 const Users = lazy(() => import('./pages/Users'));
 
 const navItems = [
   { key: 'research', label: '研究中心', icon: FlaskConical, intro: '跟踪研究方案、实验发现和讨论' },
+  { key: 'paper', label: '策略运行', icon: ChartNoAxesCombined, intro: '独立模拟账户 · 日线收盘后更新' },
   { key: 'stockPool', label: '股票池', icon: ListTree, intro: '查看日线覆盖，管理共享自选和个人收藏' },
   { key: 'system', label: '系统管理', icon: Settings, intro: '同步市场行情、检查数据完整性和管理后台任务' },
 ] as const;
@@ -81,6 +84,7 @@ function App() {
 
   const pages = {
     research: <Research key={topicId} id={topicId} admin={admin} />,
+    paper: <Paper admin={admin} />,
     stockPool: <StockAnalysis />,
     system: section === 'users' && admin ? <Users /> : <DataHealth />,
   };
