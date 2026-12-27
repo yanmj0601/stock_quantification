@@ -8,8 +8,6 @@ services:
       EVOQUANT_ADMIN_PASSWORD: ${EVOQUANT_ADMIN_PASSWORD:-}
       EVOQUANT_DB_URL: postgresql://${EVOQUANT_DB_USER:?设置项目数据库账号}@postgres-evoquant:5432/evoquant
       PGPASSWORD: ${EVOQUANT_DB_PASSWORD:?设置项目数据库密码}
-    volumes:
-      - ${EVOQUANT_LAB_HOST_DIR:-/volume1/docker/agent-project-data/stock_quantification/lab}:/app/var/lab
     networks: [evoquant]
     restart: unless-stopped
   frontend:

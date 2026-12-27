@@ -4,14 +4,14 @@ import json
 import pandas as pd
 import pytest
 
-from evoquant.lab.universe import load_history, read_snapshots
-from test_lab_universe import FIRST, snapshot, write
+from evoquant.warehouse.universe import load_history, read_snapshots
+from test_warehouse_universe import FIRST, snapshot, write
 from test_plan_training_repairs import DAYS, freeze
 from tools.plan_training_repairs import build
 
 
 def audit(root, *, history=None, events=None, **options):
-    from evoquant.lab.history_gaps import audit_history
+    from evoquant.warehouse.history_gaps import audit_history
 
     queue = build(root, events=events)
     manifest = json.loads((root / 'inputs' / 'manifest.json').read_bytes())
@@ -134,7 +134,7 @@ def test_history_cli_reproducible_and_refuses_overwrite(tmp_path, monkeypatch):
 
 
 def test_event_and_manifest_must_match_repair_queue(tmp_path):
-    from evoquant.lab.history_gaps import audit_history
+    from evoquant.warehouse.history_gaps import audit_history
 
     freeze(tmp_path)
     events = records(tmp_path, 'events.json', EVENT)
@@ -179,7 +179,7 @@ def test_industry_changes_count_only_within_window_and_known(tmp_path):
 
 
 def test_later_quote_does_not_authorize_patching_or_settling(tmp_path):
-    from evoquant.lab.history_gaps import audit_history
+    from evoquant.warehouse.history_gaps import audit_history
 
     original = freeze(tmp_path)
     frozen = original.read_bytes()
@@ -215,7 +215,7 @@ def test_later_quote_must_reference_the_actual_training_gap(tmp_path, patch):
 
 
 def test_terminal_backups_compare_only_shared_trading_days_and_matching_source(tmp_path):
-    from evoquant.lab.history_gaps import audit_history
+    from evoquant.warehouse.history_gaps import audit_history
 
     source = freeze(tmp_path)
     original = source.read_bytes()

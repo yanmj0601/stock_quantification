@@ -19,7 +19,7 @@ export default function Login({ onLogin }: { onLogin: (user: User) => void }) {
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
-  return <main className="login-screen"><div className="login-intro"><div className="login-brand"><Activity size={32} /> EvoQuant</div><p className="login-kicker">QUANTITATIVE RESEARCH</p><h1>从研究出发，<br />让决策有据可依。</h1><p>单股择时与组合持仓 · 策略研究与回放</p></div>
+  return <main className="login-screen"><div className="login-intro"><div className="login-brand"><Activity size={32} /> EvoQuant</div><p className="login-kicker">QUANTITATIVE RESEARCH</p><h1>从研究出发，<br />让决策有据可依。</h1><p>行情数据仓库 · 研究方案与讨论</p></div>
     <section className="login-card"><ShieldCheck size={28} /><h2>登录研究平台</h2><form onSubmit={submit}>
       <label>用户名<input name="username" autoFocus autoComplete="username" required maxLength={64} /></label>
       <label>密码<input name="password" type="password" autoComplete="current-password" required maxLength={128} /></label>

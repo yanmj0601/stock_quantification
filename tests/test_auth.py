@@ -23,7 +23,7 @@ def test_auth_access_and_admin_user_management(monkeypatch, store_factory):
     monkeypatch.setenv('EVOQUANT_ADMIN_PASSWORD', 'test-admin-password')
     store = store_factory()
     client = TestClient(create_app(store=store))
-    assert client.get('/api/studies').status_code == 401
+    assert client.get('/api/research-topics').status_code == 401
     assert client.post('/api/auth/login', json={'username': 'admin', 'password': 'wrong'}).status_code == 401
     login = client.post('/api/auth/login', json={'username': 'admin', 'password': 'test-admin-password'})
     assert login.status_code == 200

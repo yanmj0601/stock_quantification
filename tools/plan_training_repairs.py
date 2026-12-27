@@ -15,9 +15,9 @@ from typing import Literal
 import numpy as np
 from pydantic import BaseModel, ConfigDict, HttpUrl, TypeAdapter
 
-from evoquant.lab.data import DEFAULT_ROOT
-from evoquant.research.inputs import fingerprint, save
-from evoquant.research.registry import read_manifest
+from evoquant.warehouse.inputs import DEFAULT_ROOT
+from evoquant.warehouse.inputs import fingerprint, save
+from evoquant.warehouse.inputs import read_manifest
 
 LOGGER = logging.getLogger(__name__)
 ACTIONS = {
@@ -259,7 +259,7 @@ if __name__ == '__main__':
         parser.error('到账记录须与 --events 一并核验')
     report = build(args.window, backups=args.backup, events=args.events, compare_tail=args.audit_history)
     if args.audit_history:
-        from evoquant.lab.history_gaps import audit_history
+        from evoquant.warehouse.history_gaps import audit_history
 
         report = audit_history(read_manifest(args.window), report, history=args.history, events=args.events,
                                index_changes=args.index_changes, settlements=args.settlements,

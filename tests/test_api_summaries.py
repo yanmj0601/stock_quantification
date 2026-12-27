@@ -11,20 +11,12 @@ from evoquant.storage import PostgreSQLStore
 @pytest.fixture
 def summary_client():
     store = PostgreSQLStore()
-    with store.connection() as conn:
-        conn.executemany('INSERT INTO signal_results VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [
-            ('scan_test', 'A', 'US', 'A', '甲', 10, 2.0, .1, 'test', '[]', '2026-01-01', 1),
-            ('scan_test', 'B', 'CN', 'B', '乙', 10, 3.0, 0, 'test', '[]', '2026-01-01', 1),
-            ('scan_test', 'C', 'US', 'C', '丙', 10, 1.0, 0, 'test', '["stale_data"]', '2026-01-01', 2),
-        ])
     InstrumentMaster(store).upsert_many([InstrumentRecord('A', Market.US, 'A', '甲', 'NASDAQ', 'USD', '', '', True, 1)])
     BarSyncJobService(store).create_job(Market.US, mode="initial")
     client = TestClient(create_app(store=store))
     login = client.post('/api/auth/login', json={'username': 'admin', 'password': os.environ['EVOQUANT_ADMIN_PASSWORD']})
     client.headers['Authorization'] = 'Bearer ' + login.json()['token']
     return client
-
-
 
 
 def test_bar_job_summaries_omit_large_arrays_and_keep_legacy(summary_client):

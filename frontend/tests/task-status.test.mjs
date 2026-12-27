@@ -44,8 +44,10 @@ test('仅保留当前可重试的行情任务，已重试的旧记录不再提�
     { id: 'timeout', kind: 'bar_sync', status: 'interrupted' },
     { id: 'ok', kind: 'bar_sync', status: 'succeeded' },
     { id: 'legacy', kind: 'backtest', status: 'failed' },
+    { id: 'scan', kind: 'signal_scan', status: 'running', retry_of: 'some' },
   ];
   assert.deepEqual(visibleTasks(tasks).map(task => task.id), ['new', 'some', 'timeout']);
   assert.doesNotMatch(render(tasks[4]), /重试任务/);
   assert.doesNotMatch(render(tasks[5]), /重试任务/);
+  assert.doesNotMatch(render(tasks[6]), /取消任务|重试任务/);
 });

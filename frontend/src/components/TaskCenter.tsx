@@ -12,8 +12,9 @@ const retryable = (task: Task) => task.kind === 'bar_sync'
   && ['partial', 'failed', 'cancelled', 'timed_out', 'interrupted'].includes(task.status);
 
 export function visibleTasks(tasks: Task[]) {
-  const retried = new Set(tasks.map(task => task.retry_of));
-  return tasks.filter(task => taskActive(task.status) || (retryable(task) && !retried.has(task.id)));
+  const bars = tasks.filter(task => task.kind === 'bar_sync');
+  const retried = new Set(bars.map(task => task.retry_of));
+  return bars.filter(task => taskActive(task.status) || (retryable(task) && !retried.has(task.id)));
 }
 
 export const taskNames: Record<string, string> = {
@@ -22,14 +23,14 @@ export const taskNames: Record<string, string> = {
   timed_out: '执行超时', interrupted: '已中断',
 };
 const phases: Record<string, string> = {
-  loading: '读取行情', preparing: '准备数据', computing: '计算中', scanning: '选股计算',
-  saving: '保存结果', syncing: '同步行情', downloading: '同步行情', checked: '数据检查完成', backtesting: '回测计算', running: '计算中',
+  loading: '读取行情', preparing: '准备数据', computing: '计算中',
+  saving: '保存结果', syncing: '同步行情', downloading: '同步行情', checked: '数据检查完成', running: '计算中',
 };
 
-export function TaskStatus({ task, pending, onCancel, onRetry, onOpen }: {
-  task: Task; pending?: boolean; onCancel: () => void; onRetry: () => void; onOpen?: () => void;
+export function TaskStatus({ task, pending, onCancel, onRetry }: {
+  task: Task; pending?: boolean; onCancel: () => void; onRetry: () => void;
 }) {
-  const active = taskActive(task.status);
+  const active = task.kind === 'bar_sync' && taskActive(task.status);
   const ratio = task.progress != null && Number.isFinite(task.progress) ? Math.min(1, Math.max(0, task.progress)) : null;
   return <div className="data-detail" aria-label="任务状态">
     <p><strong>{taskNames[task.status] ?? task.status}</strong>{task.phase ? ` · ${phases[task.phase] ?? task.phase}` : ''}
@@ -38,28 +39,27 @@ export function TaskStatus({ task, pending, onCancel, onRetry, onOpen }: {
     <p className="inline-message">任务编号：{task.id}{task.retry_of ? ` · 重试自 ${task.retry_of}` : ''}</p>
     {task.error_message && <p role="alert" className="inline-message">{task.error_message}</p>}
     {!task.error_message && task.error_code && <p role="alert" className="inline-message">{['process_restarted', 'worker_lost'].includes(task.error_code) ? '服务重启或执行心跳丢失，任务已中断。' : task.error_code === 'deadline_exceeded' ? '任务已达到服务端执行期限。' : task.error_code}</p>}
-    {task.status === 'cancelling' && <p className="inline-message">取消请求已保存，等待当前计算步骤或外部请求结束。</p>}
+    {active && task.status === 'cancelling' && <p className="inline-message">取消请求已保存，等待当前计算步骤或外部请求结束。</p>}
     <div className="action-row">
       {active && task.status !== 'cancelling' && <button type="button" className="small-button" disabled={pending} onClick={onCancel}>取消任务</button>}
       {retryable(task) && <button type="button" className="small-button" disabled={pending} onClick={onRetry}>重试任务</button>}
-      {task.resource_id && !active && onOpen && <button type="button" className="small-button" onClick={onOpen}>查看结果</button>}
     </div>
     {retryable(task) && <p className="inline-message">重试会使用当前缓存为失败和未处理的标的新建同步任务，保留原记录。</p>}
   </div>;
 }
 
 /** 页面切换后仍从持久任务列表恢复状态；网络失败不等同任务失败。 */
-export default function TaskCenter({ kind, refreshKey = 0, watchTaskId, onFinished, onOpen, onRetried }: {
-  kind: string; refreshKey?: number; onFinished?: (task: Task) => void;
-  watchTaskId?: string; onOpen?: (resource: string) => void; onRetried?: (task: Task) => void;
+export default function TaskCenter({ refreshKey = 0, onFinished, onRetried }: {
+  refreshKey?: number; onFinished?: (task: Task) => void;
+  onRetried?: (task: Task) => void;
 }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [error, setError] = useState('');
   const [pending, setPending] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const previous = useRef(new Map<string, string>());
-  const callbacks = useRef({ onFinished, onOpen, onRetried });
-  callbacks.current = { onFinished, onOpen, onRetried };
+  const callbacks = useRef({ onFinished, onRetried });
+  callbacks.current = { onFinished, onRetried };
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
@@ -69,14 +69,13 @@ export default function TaskCenter({ kind, refreshKey = 0, watchTaskId, onFinish
         return;
       }
       try {
-        const rows = await apiGet<Task[]>(`/api/tasks?kind=${encodeURIComponent(kind)}&limit=10`, controller.signal);
-        if (watchTaskId && !rows.some(row => row.id === watchTaskId)) rows.push(await apiGet<Task>(`/api/tasks/${encodeURIComponent(watchTaskId)}`, controller.signal));
+        const rows = await apiGet<Task[]>('/api/tasks?kind=bar_sync&limit=10', controller.signal);
         if (controller.signal.aborted) return;
         setTasks(rows); setError('');
         for (const row of rows) {
           const prior = previous.current.get(row.id);
           previous.current.set(row.id, row.status);
-          if (!taskActive(row.status) && ((prior && taskActive(prior)) || (!prior && watchTaskId === row.id))) callbacks.current.onFinished?.(row);
+          if (!taskActive(row.status) && prior && taskActive(prior)) callbacks.current.onFinished?.(row);
         }
         if (rows.some(row => taskActive(row.status))) timer = setTimeout(read, 2000);
       } catch (e) {
@@ -87,7 +86,7 @@ export default function TaskCenter({ kind, refreshKey = 0, watchTaskId, onFinish
     }
     void read();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [kind, refreshKey, revision, watchTaskId]);
+  }, [refreshKey, revision]);
   async function act(task: Task, action: 'cancel' | 'retry') {
     setPending(task.id); setError('');
     try {

@@ -481,30 +481,6 @@ class MarketDataService:
                 rows.extend(chunk_rows)
         return [_bar_from_row(row) for row in rows]
 
-    def list_recent_bars(
-        self, market: Market, symbols: list[str], end: date, limit: int
-    ) -> list[MarketBar]:
-        """按股票读取最近的必要窗口，利用主键索引避免传输全历史。"""
-        if limit < 1:
-            raise ValueError("日线窗口必须为正数")
-        rows = []
-        with self.store.connection() as conn:
-            for offset in range(0, len(symbols), 500):
-                chunk = symbols[offset:offset + 500]
-                values = ",".join("(?)" for _ in chunk)
-                rows.extend(conn.execute(
-                    f"""SELECT b.* FROM (VALUES {values}) AS requested(symbol)
-                    CROSS JOIN LATERAL (
-                        SELECT symbol, market, session, open, high, low, close, volume,
-                               amount, adjusted, suspended, limit_up, limit_down, source
-                        FROM market_bars
-                        WHERE market=? AND symbol=requested.symbol AND session<=?
-                        ORDER BY session DESC LIMIT ?
-                    ) b ORDER BY b.symbol, b.session""",
-                    (*chunk, market.value, end.isoformat(), limit),
-                ).fetchall())
-        return [_bar_from_row(row) for row in rows]
-
     def quality_report(
         self, sync_job_id: str, market: Market, start: date, end: date,
         *, symbols: list[str] | None = None,

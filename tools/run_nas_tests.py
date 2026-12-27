@@ -22,7 +22,7 @@ def pack_source(root: Path, output: Path) -> None:
     root = root.resolve()
     with tarfile.open(output, 'w:gz') as archive:
         for pattern in ('pyproject.toml', 'src/evoquant/**/*.py', 'tests/**/*.py', 'tools/*.py',
-                        'docs/sql/初始化.sql', 'configs/strategies/*.json'):
+                        'docs/sql/初始化.sql'):
             for path in sorted(root.glob(pattern)):
                 if path.is_file() and path.resolve() == path:
                     archive.add(path, arcname=path.relative_to(root), recursive=False)

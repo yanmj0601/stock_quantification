@@ -121,6 +121,6 @@ export default function DataHealth() {
       </section>;
     })}</div>
     <SecurityLifecycle refresh={refresh} />
-    <TaskCenter kind="bar_sync" refreshKey={refresh + taskRefresh} onFinished={() => setRefresh(value => value + 1)} onRetried={() => setRefresh(value => value + 1)} />
+    <TaskCenter refreshKey={refresh + taskRefresh} onFinished={() => setRefresh(value => value + 1)} onRetried={() => setRefresh(value => value + 1)} />
   </div>;
 }

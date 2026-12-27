@@ -10,13 +10,14 @@ from evoquant.services.bar_sync import BarSyncJobService
 from evoquant.data_health_schemas import DataHealthOverview
 from evoquant.services.instruments import InstrumentMaster
 from evoquant.services.market_data import MarketDataService, closed_daily_end
+from evoquant.services.scheduler import SchedulerService
 from evoquant.services.stock_pool import StockPoolService
 from evoquant.services.instrument_favorites import InstrumentFavoriteService
 from evoquant.services.manual_instruments import ManualInstrumentService
 from evoquant.services.data_overview import DataOverviewService, has_recent_progress
 from evoquant.providers.index_universe import US_INDEXES, CN_INDEXES
 from evoquant.routes.schemas import (
-    BarSyncJobCreate, BarSyncRetryCreate, ManualInstrumentCreate,
+    BarSyncJobCreate, BarSyncRetryCreate, ManualInstrumentCreate, ScheduleUpdate,
 )
 from evoquant.routes.dependencies import _store, _provider_factory, _index_id, _run_bar_sync_job, _instrument_record, _jsonable
 
@@ -93,14 +94,10 @@ def register_routes(app: FastAPI) -> None:
         q: str = Query(default="", max_length=100),
         manual_only: bool = False,
         favorites_only: bool = False,
-        include_signals: bool = False,
-        history_only: bool = False,
-        signal: str = Query(default="", max_length=20),
     ) -> dict[str, Any]:
         return StockPoolService(_store(app)).page(
             page=page, page_size=page_size, market=market, query=q, manual_only=manual_only,
-            username=request.state.user['username'], favorites_only=favorites_only,
-            include_signals=include_signals, history_only=history_only, signal=signal)
+            username=request.state.user['username'], favorites_only=favorites_only)
 
     @app.post("/api/instruments/manual", status_code=201)
     def add_manual_instrument(payload: ManualInstrumentCreate) -> dict[str, Any]:
@@ -206,3 +203,13 @@ def register_routes(app: FastAPI) -> None:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         background_tasks.add_task(_run_bar_sync_job, app, job.id, market)
         return _jsonable(job)
+
+    @app.get("/api/schedules")
+    def list_schedules() -> list[dict[str, Any]]:
+        return _jsonable(SchedulerService(_store(app)).list_configs())
+
+    @app.patch("/api/schedules/{market}")
+    def update_schedule(market: Market, payload: ScheduleUpdate) -> dict[str, Any]:
+        if market not in {Market.US, Market.CN}:
+            raise HTTPException(status_code=400, detail=f"{market.value} schedule is not supported yet")
+        return _jsonable(SchedulerService(_store(app)).set_enabled(market, payload.enabled))

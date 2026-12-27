@@ -373,37 +373,6 @@
               "default": false,
               "title": "Favorites Only"
             }
-          },
-          {
-            "name": "include_signals",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "Include Signals"
-            }
-          },
-          {
-            "name": "history_only",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false,
-              "title": "History Only"
-            }
-          },
-          {
-            "name": "signal",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "maxLength": 20,
-              "default": "",
-              "title": "Signal"
-            }
           }
         ],
         "responses": {
@@ -769,112 +738,6 @@
         ]
       }
     },
-    "/api/timing/signals": {
-      "get": {
-        "summary": "Daily Signals",
-        "description": "读取当前模拟快照。锁定版提供课题、版本和训练截止日，过期时只返回元数据。",
-        "operationId": "daily_signals_api_timing_signals_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Daily Signals Api Timing Signals Get"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/api/timing/history/{market}/{symbol}": {
-      "get": {
-        "summary": "Get Timing History",
-        "description": "只返回所选模拟快照中的买卖点。锁定版同时返回所属课题和训练截止日。",
-        "operationId": "get_timing_history_api_timing_history__market___symbol__get",
-        "parameters": [
-          {
-            "name": "market",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/Market"
-            }
-          },
-          {
-            "name": "symbol",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Symbol"
-            }
-          },
-          {
-            "name": "publication_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Publication Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Timing History Api Timing History  Market   Symbol  Get"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "不支持的市场或查询参数"
-          },
-          "404": {
-            "description": "没有覆盖该股票的正式快照"
-          },
-          "409": {
-            "description": "指定的发布快照已经变更"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
     "/api/schedules": {
       "get": {
         "summary": "List Schedules",
@@ -961,6 +824,7 @@
     "/api/tasks": {
       "get": {
         "summary": "List Tasks",
+        "description": "查询行情同步任务摘要。",
         "operationId": "list_tasks_api_tasks_get",
         "parameters": [
           {
@@ -968,19 +832,9 @@
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "bar_sync",
-                    "signal_scan",
-                    "backtest"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
+              "const": "bar_sync",
+              "type": "string",
+              "default": "bar_sync",
               "title": "Kind"
             }
           },
@@ -1033,6 +887,7 @@
     "/api/tasks/{task_id}": {
       "get": {
         "summary": "Get Task",
+        "description": "查询行情同步任务详情及已保存的输入。",
         "operationId": "get_task_api_tasks__task_id__get",
         "parameters": [
           {
@@ -1056,6 +911,9 @@
               }
             }
           },
+          "404": {
+            "description": "任务不存在"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1077,6 +935,7 @@
     "/api/tasks/{task_id}/cancel": {
       "post": {
         "summary": "Cancel Task",
+        "description": "请求取消行情同步任务。",
         "operationId": "cancel_task_api_tasks__task_id__cancel_post",
         "parameters": [
           {
@@ -1100,6 +959,9 @@
               }
             }
           },
+          "404": {
+            "description": "任务不存在"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1121,6 +983,7 @@
     "/api/tasks/{task_id}/retry": {
       "post": {
         "summary": "Retry Task",
+        "description": "重试已结束的行情同步任务，复用进行中的重试。",
         "operationId": "retry_task_api_tasks__task_id__retry_post",
         "parameters": [
           {
@@ -1144,6 +1007,12 @@
               }
             }
           },
+          "404": {
+            "description": "任务不存在"
+          },
+          "400": {
+            "description": "行情任务尚未结束或没有可重试的标的"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1162,19 +1031,21 @@
         ]
       }
     },
-    "/api/evaluation-audits": {
+    "/api/research-topics": {
       "get": {
-        "summary": "Evaluation Audits",
-        "operationId": "evaluation_audits_api_evaluation_audits_get",
+        "summary": "Topics",
+        "operationId": "topics_api_research_topics_get",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Evaluation Audits Api Evaluation Audits Get"
+                  "items": {
+                    "$ref": "#/components/schemas/TopicSummary"
+                  },
+                  "type": "array",
+                  "title": "Response Topics Api Research Topics Get"
                 }
               }
             }
@@ -1185,68 +1056,27 @@
             "BearerAuth": []
           }
         ]
-      }
-    },
-    "/api/studies": {
-      "get": {
-        "summary": "Studies",
-        "operationId": "studies_api_studies_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Studies Api Studies Get"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/api/research-campaigns/{campaign_id}/controls": {
+      },
       "post": {
-        "summary": "Control Campaign",
-        "description": "仅控制已有计划，服务端不启动执行器。",
-        "operationId": "control_campaign_api_research_campaigns__campaign_id__controls_post",
-        "parameters": [
-          {
-            "name": "campaign_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Campaign Id"
-            }
-          }
-        ],
+        "summary": "Create Topic",
+        "operationId": "create_topic_api_research_topics_post",
         "requestBody": {
-          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Control"
+                "$ref": "#/components/schemas/TopicCreate"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Control Campaign Api Research Campaigns  Campaign Id  Controls Post"
+                  "$ref": "#/components/schemas/TopicSummary"
                 }
               }
             }
@@ -1269,90 +1099,30 @@
         ]
       }
     },
-    "/api/studies/{study_id}": {
+    "/api/research-topics/{topic_id}": {
       "get": {
-        "summary": "Study",
-        "operationId": "study_api_studies__study_id__get",
+        "summary": "Read Topic",
+        "operationId": "read_topic_api_research_topics__topic_id__get",
         "parameters": [
           {
-            "name": "study_id",
+            "name": "topic_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Study Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Study Api Studies  Study Id  Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/api/studies/{study_id}/rounds/{version}": {
-      "get": {
-        "summary": "Study Round",
-        "description": "指定 symbol 返回该轮训练股的版本、仓位净值、模拟成交和已核验的日线。缺原窗口时 candles 为空。",
-        "operationId": "study_round_api_studies__study_id__rounds__version__get",
-        "parameters": [
-          {
-            "name": "study_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Study Id"
+              "title": "Topic Id"
             }
           },
           {
-            "name": "version",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Version"
-            }
-          },
-          {
-            "name": "symbol",
+            "name": "after",
             "in": "query",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Symbol"
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "default": 0,
+              "title": "After"
             }
           }
         ],
@@ -1362,9 +1132,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Study Round Api Studies  Study Id  Rounds  Version  Get"
+                  "$ref": "#/components/schemas/TopicDetail"
                 }
               }
             }
@@ -1387,18 +1155,18 @@
         ]
       }
     },
-    "/api/studies/{study_id}/controls": {
+    "/api/research-topics/{topic_id}/notes": {
       "post": {
-        "summary": "Control",
-        "operationId": "control_api_studies__study_id__controls_post",
+        "summary": "Comment",
+        "operationId": "comment_api_research_topics__topic_id__notes_post",
         "parameters": [
           {
-            "name": "study_id",
+            "name": "topic_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Study Id"
+              "title": "Topic Id"
             }
           }
         ],
@@ -1407,122 +1175,18 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Control"
+                "$ref": "#/components/schemas/CommentCreate"
               }
             }
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Control Api Studies  Study Id  Controls Post"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/api/studies/{study_id}/review": {
-      "get": {
-        "summary": "Review",
-        "operationId": "review_api_studies__study_id__review_get",
-        "parameters": [
-          {
-            "name": "study_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Study Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Review Api Studies  Study Id  Review Get"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "BearerAuth": []
-          }
-        ]
-      }
-    },
-    "/api/studies/{study_id}/decisions": {
-      "post": {
-        "summary": "Decide",
-        "operationId": "decide_api_studies__study_id__decisions_post",
-        "parameters": [
-          {
-            "name": "study_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Study Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Decision"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Decide Api Studies  Study Id  Decisions Post"
+                  "$ref": "#/components/schemas/Note"
                 }
               }
             }
@@ -1815,6 +1479,34 @@
         "type": "object",
         "title": "BarSyncRetryCreate"
       },
+      "CommentCreate": {
+        "properties": {
+          "content": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Content"
+          },
+          "reply_to": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply To"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "title": "CommentCreate"
+      },
       "CompletenessThreshold": {
         "properties": {
           "threshold": {
@@ -1839,32 +1531,6 @@
           "ratio"
         ],
         "title": "CompletenessThreshold"
-      },
-      "Control": {
-        "properties": {
-          "action": {
-            "type": "string",
-            "enum": [
-              "pause",
-              "resume",
-              "cancel",
-              "guide"
-            ],
-            "title": "Action"
-          },
-          "note": {
-            "type": "string",
-            "maxLength": 1000,
-            "title": "Note",
-            "default": ""
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "action"
-        ],
-        "title": "Control"
       },
       "DataHealthOverview": {
         "properties": {
@@ -1894,46 +1560,6 @@
           "raw_fields"
         ],
         "title": "DataHealthOverview"
-      },
-      "Decision": {
-        "properties": {
-          "action": {
-            "type": "string",
-            "enum": [
-              "approve",
-              "reject",
-              "revoke"
-            ],
-            "title": "Action"
-          },
-          "version": {
-            "type": "string",
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Version"
-          },
-          "snapshot": {
-            "type": "string",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Snapshot"
-          },
-          "note": {
-            "type": "string",
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Note"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "action",
-          "version",
-          "snapshot",
-          "note"
-        ],
-        "title": "Decision"
       },
       "HTTPValidationError": {
         "properties": {
@@ -2239,6 +1865,51 @@
         ],
         "title": "MarketDataOverview"
       },
+      "Note": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "reply_to": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "seq",
+          "kind",
+          "author",
+          "content",
+          "created_at",
+          "reply_to"
+        ],
+        "title": "Note"
+      },
       "ScheduleUpdate": {
         "properties": {
           "enabled": {
@@ -2260,11 +1931,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "bar_sync",
-              "signal_scan",
-              "backtest"
-            ],
+            "const": "bar_sync",
             "title": "Kind"
           },
           "resource_id": {
@@ -2456,11 +2123,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "bar_sync",
-              "signal_scan",
-              "backtest"
-            ],
+            "const": "bar_sync",
             "title": "Kind"
           },
           "resource_id": {
@@ -2637,6 +2300,93 @@
           "finished_at"
         ],
         "title": "TaskSummary"
+      },
+      "TopicCreate": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Content"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "content"
+        ],
+        "title": "TopicCreate"
+      },
+      "TopicDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/Note"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "updated_at",
+          "count",
+          "notes"
+        ],
+        "title": "TopicDetail"
+      },
+      "TopicSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "updated_at",
+          "count"
+        ],
+        "title": "TopicSummary"
       },
       "UserCreate": {
         "properties": {

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "stock-quantification"
 version = "0.2.0"
-description = "EvoQuant: individual stock analysis and strategy screening platform."
+description = "EvoQuant: market data warehouse and research workspace."
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.111",

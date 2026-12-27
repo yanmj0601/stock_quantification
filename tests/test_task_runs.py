@@ -2,7 +2,7 @@
 from datetime import timedelta
 import pytest
 from evoquant.domain import utc_now
-from evoquant.storage import PostgreSQLStore
+from evoquant.storage import PostgreSQLStore, dumps
 
 
 def service():
@@ -12,7 +12,7 @@ def service():
 
 def test_queued_cancel_is_terminal_and_cannot_be_claimed():
     tasks = service()
-    task = tasks.create('signal_scan', {'markets': ['US']})
+    task = tasks.create('bar_sync', {'market': 'US'})
     assert tasks.cancel(task['id'])['status'] == 'cancelled'
     assert tasks.claim(task['id']) is None
     assert tasks.cancel(task['id'])['status'] == 'cancelled'
@@ -21,7 +21,7 @@ def test_queued_cancel_is_terminal_and_cannot_be_claimed():
 def test_running_cancel_is_cooperative_and_late_finish_is_rejected():
     from evoquant.services.task_runs import TaskStopped
     tasks = service()
-    task = tasks.create('signal_scan', {})
+    task = tasks.create('bar_sync', {})
     token = tasks.claim(task['id'])
     assert tasks.cancel(task['id'])['status'] == 'cancelling'
     with pytest.raises(TaskStopped):
@@ -32,13 +32,13 @@ def test_running_cancel_is_cooperative_and_late_finish_is_rejected():
 
 def test_deadline_and_heartbeat_recovery_persist_for_all_reads():
     tasks = service()
-    task = tasks.create('signal_scan', {})
+    task = tasks.create('bar_sync', {})
     token = tasks.claim(task['id'])
     with tasks.store.connection() as conn:
         conn.execute('UPDATE task_runs SET deadline_at=? WHERE id=?', ((utc_now()-timedelta(seconds=1)).isoformat(), task['id']))
     assert tasks.get(task['id'])['status'] == 'timed_out'
     assert not tasks.finish(task['id'], token, 'succeeded')
-    other = tasks.create('signal_scan', {})
+    other = tasks.create('bar_sync', {})
     with tasks.store.connection() as conn:
         conn.execute("UPDATE task_runs SET owner='old-process' WHERE id=?", (other['id'],))
     assert tasks.get(other['id'])['status'] == 'queued'
@@ -47,35 +47,85 @@ def test_deadline_and_heartbeat_recovery_persist_for_all_reads():
         conn.execute("UPDATE task_runs SET heartbeat_at=? WHERE id=?",
                      ((utc_now()-timedelta(minutes=3)).isoformat(), other['id']))
     assert tasks.get(other['id'])['status'] == 'interrupted'
-    live = tasks.create('signal_scan', {})
+    live = tasks.create('bar_sync', {})
     assert tasks.get(live['id'])['status'] == 'queued'
 
 
 @pytest.mark.parametrize('kind', ['signal_scan', 'backtest'])
-def test_origin_of_disabled_task_is_preserved_and_retry_returns_gone(kind):
+def test_creation_of_retired_tasks_is_rejected(kind):
+    from evoquant.services.task_runs import TaskRunService
+
+    with pytest.raises(ValueError, match='不支持'):
+        TaskRunService(object()).create(kind, {})
+
+
+def insert_history(tasks, kind, status, payload):
+    old = (utc_now() - timedelta(days=1)).isoformat()
+    with tasks.store.connection() as conn:
+        conn.execute("""INSERT INTO task_runs
+            (id,kind,resource_id,status,input_payload,owner,created_at,updated_at,heartbeat_at,deadline_at)
+            VALUES ('history',?,'shared',?,?,'legacy',?,?,?,?)""",
+            (kind, status, dumps(payload), old, old, old, old))
+
+
+@pytest.mark.parametrize('kind', ['signal_scan', 'backtest'])
+@pytest.mark.parametrize('status', ['running', 'succeeded'])
+def test_task_routes_only_access_bar_jobs_and_leave_history_untouched(kind, status):
     from evoquant.api import create_app
     from test_api import TestClient
 
     tasks = service()
-    client = TestClient(create_app(store=tasks.store))
     payload = {'markets': ['US'], 'parameters': {'_data_quality': {'input_symbols': 1}}}
-    task = tasks.create(kind, payload)
-    path = f"/api/tasks/{task['id']}"
-    assert client.post(f'{path}/retry', json={}).status_code == 400
-    tasks.cancel(task['id'])
-    response = client.post(f'{path}/retry', json={})
-    assert response.status_code == 410
-    assert '停用' in response.json()['detail']
-    results = client.get('/api/tasks', params={'kind': kind}).json()
-    assert [row['id'] for row in results] == [task['id']]
-    assert 'input' not in results[0]
-    original = client.get(path).json()
-    assert original['status'] == 'cancelled' and original['input'] == payload
+    insert_history(tasks, kind, status, payload)
+    client = TestClient(create_app(store=tasks.store))
+    path = '/api/tasks/history'
+    assert tasks.list() == []
+    assert tasks.for_resource('shared') is None
+    assert client.get('/api/tasks').json() == []
+    assert client.get('/api/tasks', params={'kind': kind}).status_code == 422
+    assert client.get(path).status_code == 404
+    for action in ('cancel', 'retry'):
+        assert client.post(f'{path}/{action}', json={}).status_code == 404
+    with tasks.store.connection() as conn:
+        original = conn.execute("SELECT status, input_payload FROM task_runs WHERE id='history'").fetchone()
+    assert original['status'] == status
+    assert original['input_payload'] == dumps(payload)
+
+
+@pytest.mark.parametrize('kind', ['signal_scan', 'backtest'])
+def test_archived_task_blocks_worker_even_with_current_owner_and_token(kind):
+    from evoquant.services.task_runs import PROCESS_ID, TaskStopped
+
+    tasks = service()
+    insert_history(tasks, kind, 'queued', {})
+    now = utc_now()
+    with tasks.store.connection() as conn:
+        conn.execute("""UPDATE task_runs SET owner=?, heartbeat_at=?, deadline_at=?
+                        WHERE id='history'""",
+                     (PROCESS_ID, now.isoformat(), (now + timedelta(hours=1)).isoformat()))
+    assert tasks.claim('history') is None
+    with pytest.raises(KeyError):
+        tasks.get('history')
+
+    # 模拟切换版本时旧执行器仍持有有效令牌，不能提交结果或推进状态。
+    with tasks.store.connection() as conn:
+        conn.execute("""UPDATE task_runs SET status='running', attempt_token='valid'
+                        WHERE id='history'""")
+        with pytest.raises(TaskStopped):
+            tasks.require_active_attempt(conn, 'history', 'valid')
+    with pytest.raises(TaskStopped):
+        tasks.checkpoint('history', 'valid', completed=1)
+    assert not tasks.finish('history', 'valid', 'succeeded',
+                            publish=lambda conn: pytest.fail('历史任务不应发布结果'))
+    with tasks.store.connection() as conn:
+        original = conn.execute("SELECT * FROM task_runs WHERE id='history'").fetchone()
+    assert original['status'] == 'running'
+    assert original['progress_completed'] == 0
 
 
 def test_stale_heartbeat_is_interrupted_and_publication_is_atomic():
     tasks = service()
-    task = tasks.create('signal_scan',{})
+    task = tasks.create('bar_sync',{})
     token = tasks.claim(task['id'])
     with tasks.store.connection() as conn:
         conn.execute('UPDATE task_runs SET heartbeat_at=? WHERE id=?',((utc_now()-timedelta(minutes=3)).isoformat(),task['id']))
@@ -148,7 +198,7 @@ def test_retry_failure_rolls_back_bar_job_and_link(monkeypatch):
 
 def test_failed_publication_rolls_back_business_and_task():
     tasks = service()
-    task = tasks.create('signal_scan',{})
+    task = tasks.create('bar_sync',{})
     token = tasks.claim(task['id'])
     def publish(conn):
         conn.execute("UPDATE task_runs SET phase='wrong' WHERE id=?",(task['id'],))
@@ -159,18 +209,29 @@ def test_failed_publication_rolls_back_business_and_task():
     assert tasks.get(task['id'])['phase'] != 'wrong'
 
 
-def test_initialize_backfills_legacy_tasks_once_and_recovers_stale_work():
+def test_initialize_does_not_reconstruct_jobs_or_import_old_tasks():
     tasks = service()
+    insert_history(tasks, 'backtest', 'succeeded', {})
     now = utc_now().isoformat()
     with tasks.store.connection() as conn:
-        conn.execute("""INSERT INTO signal_scans(id,strategy_template,parameters,market_scope,as_of_date,coverage,status,error_message,created_at)
-            VALUES ('old-scan','cross_sectional_momentum','{}','[\"US\"]','2026-01-01','{}','success','',?)""",(now,))
+        conn.execute("""INSERT INTO bar_sync_jobs
+            (id,market,mode,status,batch_size,total_symbols,completed_symbols,success_symbols,
+             failed_symbols,progress,failures,target_symbols,created_at,updated_at)
+            VALUES ('shared','US','initial','success',1,1,1,1,0,1,'[]','["AAA"]',?,?)""", (now, now))
     tasks.store.initialize()
-    task = tasks.for_resource('old-scan')
-    assert task['status'] == 'succeeded'
-    assert task['input']['markets'] == ['US']
     tasks.store.initialize()
-    assert len(tasks.list()) == 1
+    assert tasks.for_resource('shared') is None
+    assert tasks.list() == []
+    from evoquant.services.bar_sync import BarSyncJobService
+
+    bars = BarSyncJobService(tasks.store)
+    with pytest.raises(KeyError):
+        bars.run_job('shared', lambda: pytest.fail('没有关联任务时不能调用行情源'))
+    with pytest.raises(KeyError):
+        bars.retry_or_reuse('shared')
+    with tasks.store.connection() as conn:
+        rows = conn.execute("SELECT id FROM task_runs").fetchall()
+        assert [row['id'] for row in rows] == ['history']
 
 
 def test_bar_cancel_keeps_written_bars_and_retry_includes_unprocessed_targets():
@@ -226,7 +287,7 @@ def test_provider_initialization_failure_finishes_task_and_business():
 
 def test_duplicate_claim_runs_only_once():
     tasks = service()
-    task = tasks.create('signal_scan',{})
+    task = tasks.create('bar_sync',{})
     assert tasks.claim(task['id'])
     assert tasks.claim(task['id']) is None
 

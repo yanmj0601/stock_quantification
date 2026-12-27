@@ -286,5 +286,1571 @@
     "known_on": "2026-12-11",
     "sector": "Health Care",
     "source": "https://press.spglobal.com/2026-12-11-Perimeter-Group-Set-to-Join-S-P-SmallCap-600"
+  },
+  {
+    "symbol": "IDXX",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2017-01-05",
+    "known_on": "2017-01-04",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/465757_idxx5cc4shak6.pdf"
+  },
+  {
+    "symbol": "CC",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-01-05",
+    "known_on": "2017-01-04",
+    "sector": "Materials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/465757_idxx5cc4shak6.pdf"
+  },
+  {
+    "symbol": "IDXX",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2017-01-05",
+    "known_on": "2017-01-04",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/465757_idxx5cc4shak6.pdf"
+  },
+  {
+    "symbol": "CC",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2017-01-05",
+    "known_on": "2017-01-04",
+    "sector": "Materials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/465757_idxx5cc4shak6.pdf"
+  },
+  {
+    "symbol": "RH",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2017-02-03",
+    "known_on": "2017-01-25",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/475777_spin3vrexbivvlogm.pdf"
+  },
+  {
+    "symbol": "RH",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2017-02-03",
+    "known_on": "2017-01-25",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/475777_spin3vrexbivvlogm.pdf"
+  },
+  {
+    "symbol": "INCY",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2017-02-28",
+    "known_on": "2017-02-24",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/489183_5specincycboebatsclareqydds4.pdf"
+  },
+  {
+    "symbol": "CBOE",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2017-03-01",
+    "known_on": "2017-02-24",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/489183_5specincycboebatsclareqydds4.pdf"
+  },
+  {
+    "symbol": "PBI",
+    "index_membership": "SP500",
+    "change": "removed",
+    "effective_on": "2017-03-01",
+    "known_on": "2017-02-24",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/489183_5specincycboebatsclareqydds4.pdf"
+  },
+  {
+    "symbol": "PBI",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-03-01",
+    "known_on": "2017-02-24",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/489183_5specincycboebatsclareqydds4.pdf"
+  },
+  {
+    "symbol": "CBOE",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2017-03-01",
+    "known_on": "2017-02-24",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/489183_5specincycboebatsclareqydds4.pdf"
+  },
+  {
+    "symbol": "AMD",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2017-03-20",
+    "known_on": "2017-03-13",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/496757_mktcapupiposhuffspri17.pdf"
+  },
+  {
+    "symbol": "RJF",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2017-03-20",
+    "known_on": "2017-03-13",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/496757_mktcapupiposhuffspri17.pdf"
+  },
+  {
+    "symbol": "ARE",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2017-03-20",
+    "known_on": "2017-03-13",
+    "sector": "Real Estate",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/496757_mktcapupiposhuffspri17.pdf"
+  },
+  {
+    "symbol": "URBN",
+    "index_membership": "SP500",
+    "change": "removed",
+    "effective_on": "2017-03-20",
+    "known_on": "2017-03-13",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/496757_mktcapupiposhuffspri17.pdf"
+  },
+  {
+    "symbol": "FSLR",
+    "index_membership": "SP500",
+    "change": "removed",
+    "effective_on": "2017-03-20",
+    "known_on": "2017-03-13",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/496757_mktcapupiposhuffspri17.pdf"
+  },
+  {
+    "symbol": "URBN",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-03-20",
+    "known_on": "2017-03-13",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/496757_mktcapupiposhuffspri17.pdf"
+  },
+  {
+    "symbol": "FSLR",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-03-20",
+    "known_on": "2017-03-13",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/496757_mktcapupiposhuffspri17.pdf"
+  },
+  {
+    "symbol": "TTWO",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-03-20",
+    "known_on": "2017-03-13",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/496757_mktcapupiposhuffspri17.pdf"
+  },
+  {
+    "symbol": "AMD",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2017-03-20",
+    "known_on": "2017-03-13",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/496757_mktcapupiposhuffspri17.pdf"
+  },
+  {
+    "symbol": "RJF",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2017-03-20",
+    "known_on": "2017-03-13",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/496757_mktcapupiposhuffspri17.pdf"
+  },
+  {
+    "symbol": "ARE",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2017-03-20",
+    "known_on": "2017-03-13",
+    "sector": "Real Estate",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/496757_mktcapupiposhuffspri17.pdf"
+  },
+  {
+    "symbol": "TTWO",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2017-03-20",
+    "known_on": "2017-03-13",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/496757_mktcapupiposhuffspri17.pdf"
+  },
+  {
+    "symbol": "SNPS",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2017-03-16",
+    "known_on": "2017-03-14",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/497559_snpsgeocokeofix5466.pdf"
+  },
+  {
+    "symbol": "GEO",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-03-16",
+    "known_on": "2017-03-14",
+    "sector": "Real Estate",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/497559_snpsgeocokeofix5466.pdf"
+  },
+  {
+    "symbol": "SNPS",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2017-03-16",
+    "known_on": "2017-03-14",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/497559_snpsgeocokeofix5466.pdf"
+  },
+  {
+    "symbol": "GEO",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2017-03-16",
+    "known_on": "2017-03-14",
+    "sector": "Real Estate",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/497559_snpsgeocokeofix5466.pdf"
+  },
+  {
+    "symbol": "TCBI",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-03-29",
+    "known_on": "2017-03-28",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/503555_wisdomendurmikeshoe46.pdf"
+  },
+  {
+    "symbol": "TCBI",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2017-03-29",
+    "known_on": "2017-03-28",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/503555_wisdomendurmikeshoe46.pdf"
+  },
+  {
+    "symbol": "WTFC",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-04-03",
+    "known_on": "2017-03-30",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/505361_mentit5cebhskadnb46.pdf"
+  },
+  {
+    "symbol": "WTFC",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2017-04-03",
+    "known_on": "2017-03-30",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/505361_mentit5cebhskadnb46.pdf"
+  },
+  {
+    "symbol": "IT",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2017-04-05",
+    "known_on": "2017-03-30",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/505361_mentit5cebhskadnb46.pdf"
+  },
+  {
+    "symbol": "IT",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2017-04-05",
+    "known_on": "2017-03-30",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/505361_mentit5cebhskadnb46.pdf"
+  },
+  {
+    "symbol": "ACHC",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-04-06",
+    "known_on": "2017-04-04",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/507949_joyous4.pdf"
+  },
+  {
+    "symbol": "UBSI",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-04-12",
+    "known_on": "2017-04-07",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/509349_united4wav6ocl.pdf"
+  },
+  {
+    "symbol": "UBSI",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2017-04-12",
+    "known_on": "2017-04-07",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/509349_united4wav6ocl.pdf"
+  },
+  {
+    "symbol": "SABR",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-04-19",
+    "known_on": "2017-04-17",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/512553_sabr4.pdf"
+  },
+  {
+    "symbol": "MXL",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2017-05-15",
+    "known_on": "2017-05-09",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/523969_vvv4nelnthmxl6.pdf"
+  },
+  {
+    "symbol": "VVV",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-05-16",
+    "known_on": "2017-05-09",
+    "sector": "Materials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/523969_vvv4nelnthmxl6.pdf"
+  },
+  {
+    "symbol": "LNTH",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2017-05-16",
+    "known_on": "2017-05-09",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/523969_vvv4nelnthmxl6.pdf"
+  },
+  {
+    "symbol": "IRT",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2017-05-30",
+    "known_on": "2017-05-25",
+    "sector": "Real Estate",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/530961_info5tgnacars4jcptime6.pdf"
+  },
+  {
+    "symbol": "MTDR",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-06-02",
+    "known_on": "2017-05-26",
+    "sector": "Energy",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/531161_mtdr4.pdf"
+  },
+  {
+    "symbol": "HOMB",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-06-02",
+    "known_on": "2017-05-31",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/532560_home6lodging4.pdf"
+  },
+  {
+    "symbol": "HOMB",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2017-06-02",
+    "known_on": "2017-05-31",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/532560_home6lodging4.pdf"
+  },
+  {
+    "symbol": "HLT",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2017-06-19",
+    "known_on": "2017-06-12",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/538160_yhoohlt5anssalgnrydertera.pdf"
+  },
+  {
+    "symbol": "ALGN",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2017-06-19",
+    "known_on": "2017-06-12",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/538160_yhoohlt5anssalgnrydertera.pdf"
+  },
+  {
+    "symbol": "R",
+    "index_membership": "SP500",
+    "change": "removed",
+    "effective_on": "2017-06-19",
+    "known_on": "2017-06-12",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/538160_yhoohlt5anssalgnrydertera.pdf"
+  },
+  {
+    "symbol": "R",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-06-19",
+    "known_on": "2017-06-12",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/538160_yhoohlt5anssalgnrydertera.pdf"
+  },
+  {
+    "symbol": "ALGN",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2017-06-19",
+    "known_on": "2017-06-12",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/538160_yhoohlt5anssalgnrydertera.pdf"
+  },
+  {
+    "symbol": "BLKB",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-06-29",
+    "known_on": "2017-06-27",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/545752_blkb4nsa6.pdf"
+  },
+  {
+    "symbol": "BLKB",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2017-06-29",
+    "known_on": "2017-06-27",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/545752_blkb4nsa6.pdf"
+  },
+  {
+    "symbol": "SEDG",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2017-07-12",
+    "known_on": "2017-07-07",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/550358_nightkatebreadclb64sedg.pdf"
+  },
+  {
+    "symbol": "JBGS",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-07-19",
+    "known_on": "2017-07-13",
+    "sector": "Real Estate",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/551959_spinvornadojbgschssmrt46.pdf"
+  },
+  {
+    "symbol": "RMD",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2017-07-26",
+    "known_on": "2017-07-20",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/555951_reynoldsamerican54shuffle.pdf"
+  },
+  {
+    "symbol": "PKG",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2017-07-26",
+    "known_on": "2017-07-20",
+    "sector": "Materials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/555951_reynoldsamerican54shuffle.pdf"
+  },
+  {
+    "symbol": "AOS",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2017-07-26",
+    "known_on": "2017-07-20",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/555951_reynoldsamerican54shuffle.pdf"
+  },
+  {
+    "symbol": "MUR",
+    "index_membership": "SP500",
+    "change": "removed",
+    "effective_on": "2017-07-26",
+    "known_on": "2017-07-20",
+    "sector": "Energy",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/555951_reynoldsamerican54shuffle.pdf"
+  },
+  {
+    "symbol": "MUR",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-07-26",
+    "known_on": "2017-07-20",
+    "sector": "Energy",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/555951_reynoldsamerican54shuffle.pdf"
+  },
+  {
+    "symbol": "RMD",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2017-07-26",
+    "known_on": "2017-07-20",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/555951_reynoldsamerican54shuffle.pdf"
+  },
+  {
+    "symbol": "PKG",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2017-07-26",
+    "known_on": "2017-07-20",
+    "sector": "Materials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/555951_reynoldsamerican54shuffle.pdf"
+  },
+  {
+    "symbol": "AOS",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2017-07-26",
+    "known_on": "2017-07-20",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/555951_reynoldsamerican54shuffle.pdf"
+  },
+  {
+    "symbol": "BHF",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2017-08-07",
+    "known_on": "2017-08-01",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/560953_spinmetnoganfcn546.pdf"
+  },
+  {
+    "symbol": "AN",
+    "index_membership": "SP500",
+    "change": "removed",
+    "effective_on": "2017-08-08",
+    "known_on": "2017-08-01",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/560953_spinmetnoganfcn546.pdf"
+  },
+  {
+    "symbol": "AN",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-08-08",
+    "known_on": "2017-08-01",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/560953_spinmetnoganfcn546.pdf"
+  },
+  {
+    "symbol": "FCN",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2017-08-08",
+    "known_on": "2017-08-01",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/560953_spinmetnoganfcn546.pdf"
+  },
+  {
+    "symbol": "FCN",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2017-08-08",
+    "known_on": "2017-08-01",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/560953_spinmetnoganfcn546.pdf"
+  },
+  {
+    "symbol": "NOG",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2017-08-08",
+    "known_on": "2017-08-01",
+    "sector": "Energy",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/560953_spinmetnoganfcn546.pdf"
+  },
+  {
+    "symbol": "SBRA",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-08-17",
+    "known_on": "2017-08-11",
+    "sector": "Real Estate",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/566750_cuda4sbra6ccp.pdf"
+  },
+  {
+    "symbol": "SBRA",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2017-08-17",
+    "known_on": "2017-08-11",
+    "sector": "Real Estate",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/566750_cuda4sbra6ccp.pdf"
+  },
+  {
+    "symbol": "SBAC",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2017-09-01",
+    "known_on": "2017-08-25",
+    "sector": "Real Estate",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/572951_500dowdupont1chartsbacwfm.pdf"
+  },
+  {
+    "symbol": "BCO",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2017-09-18",
+    "known_on": "2017-09-11",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/580952_spls5cadencewoofbrinkwebrebal64.pdf"
+  },
+  {
+    "symbol": "CDNS",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2017-09-18",
+    "known_on": "2017-09-11",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/580952_spls5cadencewoofbrinkwebrebal64.pdf"
+  },
+  {
+    "symbol": "ARR",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2017-09-18",
+    "known_on": "2017-09-11",
+    "sector": "Real Estate",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/580952_spls5cadencewoofbrinkwebrebal64.pdf"
+  },
+  {
+    "symbol": "BCO",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2017-09-18",
+    "known_on": "2017-09-11",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/580952_spls5cadencewoofbrinkwebrebal64.pdf"
+  },
+  {
+    "symbol": "NCLH",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2017-10-13",
+    "known_on": "2017-10-05",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/593950_cruise5century6pacific.pdf"
+  },
+  {
+    "symbol": "IBKR",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-01-02",
+    "known_on": "2017-12-21",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/636560_hsngigbroker.pdf"
+  },
+  {
+    "symbol": "ALRM",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2018-01-02",
+    "known_on": "2017-12-21",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/636560_hsngigbroker.pdf"
+  },
+  {
+    "symbol": "IBKR",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2018-01-02",
+    "known_on": "2017-12-21",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/636560_hsngigbroker.pdf"
+  },
+  {
+    "symbol": "EXTR",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2018-02-01",
+    "known_on": "2018-01-30",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/653950_healthcents.pdf"
+  },
+  {
+    "symbol": "PMT",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2018-02-02",
+    "known_on": "2018-01-30",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/653950_healthcents.pdf"
+  },
+  {
+    "symbol": "HCSG",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-02-05",
+    "known_on": "2018-01-30",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/653950_healthcents.pdf"
+  },
+  {
+    "symbol": "HCSG",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2018-02-05",
+    "known_on": "2018-01-30",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/653950_healthcents.pdf"
+  },
+  {
+    "symbol": "BYD",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-02-13",
+    "known_on": "2018-02-07",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/658957_gamingriver.pdf"
+  },
+  {
+    "symbol": "BYD",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2018-02-13",
+    "known_on": "2018-02-07",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/658957_gamingriver.pdf"
+  },
+  {
+    "symbol": "EVTC",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2018-02-14",
+    "known_on": "2018-02-07",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/658957_gamingriver.pdf"
+  },
+  {
+    "symbol": "IPGP",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2018-03-07",
+    "known_on": "2018-03-05",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/671577_ipgalenymtgnl5466.pdf"
+  },
+  {
+    "symbol": "IPGP",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2018-03-07",
+    "known_on": "2018-03-05",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/671577_ipgalenymtgnl5466.pdf"
+  },
+  {
+    "symbol": "GNL",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2018-03-09",
+    "known_on": "2018-03-05",
+    "sector": "Real Estate",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/671577_ipgalenymtgnl5466.pdf"
+  },
+  {
+    "symbol": "TTWO",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2018-03-19",
+    "known_on": "2018-03-13",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/675150_idesshuf18nktr.pdf"
+  },
+  {
+    "symbol": "SIG",
+    "index_membership": "SP500",
+    "change": "removed",
+    "effective_on": "2018-03-19",
+    "known_on": "2018-03-13",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/675150_idesshuf18nktr.pdf"
+  },
+  {
+    "symbol": "SIG",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-03-19",
+    "known_on": "2018-03-13",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/675150_idesshuf18nktr.pdf"
+  },
+  {
+    "symbol": "ICUI",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-03-19",
+    "known_on": "2018-03-13",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/675150_idesshuf18nktr.pdf"
+  },
+  {
+    "symbol": "TTWO",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2018-03-19",
+    "known_on": "2018-03-13",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/675150_idesshuf18nktr.pdf"
+  },
+  {
+    "symbol": "ICUI",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2018-03-19",
+    "known_on": "2018-03-13",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/675150_idesshuf18nktr.pdf"
+  },
+  {
+    "symbol": "EVR",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-03-26",
+    "known_on": "2018-03-22",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/681156_evrmgpitrhc466.pdf"
+  },
+  {
+    "symbol": "EVR",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2018-03-26",
+    "known_on": "2018-03-22",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/681156_evrmgpitrhc466.pdf"
+  },
+  {
+    "symbol": "MSCI",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2018-04-04",
+    "known_on": "2018-03-29",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/684554_mscs6genlum4energ5.pdf"
+  },
+  {
+    "symbol": "LITE",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-04-04",
+    "known_on": "2018-03-29",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/684554_mscs6genlum4energ5.pdf"
+  },
+  {
+    "symbol": "MSCI",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2018-04-04",
+    "known_on": "2018-03-29",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/684554_mscs6genlum4energ5.pdf"
+  },
+  {
+    "symbol": "LITE",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2018-04-04",
+    "known_on": "2018-03-29",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/684554_mscs6genlum4energ5.pdf"
+  },
+  {
+    "symbol": "FIVE",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-04-19",
+    "known_on": "2018-04-17",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/693751_pump4five6dstssc.pdf"
+  },
+  {
+    "symbol": "FIVE",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2018-04-19",
+    "known_on": "2018-04-17",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/693751_pump4five6dstssc.pdf"
+  },
+  {
+    "symbol": "NVT",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-05-02",
+    "known_on": "2018-04-25",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/698172_pnr4spin5nvent.pdf"
+  },
+  {
+    "symbol": "KN",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2018-05-02",
+    "known_on": "2018-04-25",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/698172_pnr4spin5nvent.pdf"
+  },
+  {
+    "symbol": "KN",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2018-05-02",
+    "known_on": "2018-04-25",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/698172_pnr4spin5nvent.pdf"
+  },
+  {
+    "symbol": "WH",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-06-01",
+    "known_on": "2018-05-29",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/714752_spinwyndxccmicro54.pdf"
+  },
+  {
+    "symbol": "EVRG",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2018-06-05",
+    "known_on": "2018-06-01",
+    "sector": "Utilities",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/717364_renav4inte6ambgreat.pdf"
+  },
+  {
+    "symbol": "NAVI",
+    "index_membership": "SP500",
+    "change": "removed",
+    "effective_on": "2018-06-05",
+    "known_on": "2018-06-01",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/717364_renav4inte6ambgreat.pdf"
+  },
+  {
+    "symbol": "NAVI",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-06-05",
+    "known_on": "2018-06-01",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/717364_renav4inte6ambgreat.pdf"
+  },
+  {
+    "symbol": "IART",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-06-05",
+    "known_on": "2018-06-01",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/717364_renav4inte6ambgreat.pdf"
+  },
+  {
+    "symbol": "IART",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2018-06-05",
+    "known_on": "2018-06-01",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/717364_renav4inte6ambgreat.pdf"
+  },
+  {
+    "symbol": "OLLI",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-06-11",
+    "known_on": "2018-06-07",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/720358_barg6hills4orb.pdf"
+  },
+  {
+    "symbol": "OLLI",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2018-06-11",
+    "known_on": "2018-06-07",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/720358_barg6hills4orb.pdf"
+  },
+  {
+    "symbol": "BR",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2018-06-18",
+    "known_on": "2018-06-11",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/722756_1hollybroadshuf252426finl.pdf"
+  },
+  {
+    "symbol": "AYI",
+    "index_membership": "SP500",
+    "change": "removed",
+    "effective_on": "2018-06-18",
+    "known_on": "2018-06-11",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/722756_1hollybroadshuf252426finl.pdf"
+  },
+  {
+    "symbol": "RRC",
+    "index_membership": "SP500",
+    "change": "removed",
+    "effective_on": "2018-06-18",
+    "known_on": "2018-06-11",
+    "sector": "Energy",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/722756_1hollybroadshuf252426finl.pdf"
+  },
+  {
+    "symbol": "AYI",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-06-18",
+    "known_on": "2018-06-11",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/722756_1hollybroadshuf252426finl.pdf"
+  },
+  {
+    "symbol": "RRC",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-06-18",
+    "known_on": "2018-06-11",
+    "sector": "Energy",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/722756_1hollybroadshuf252426finl.pdf"
+  },
+  {
+    "symbol": "CHE",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-06-18",
+    "known_on": "2018-06-11",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/722756_1hollybroadshuf252426finl.pdf"
+  },
+  {
+    "symbol": "HAE",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-06-18",
+    "known_on": "2018-06-11",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/722756_1hollybroadshuf252426finl.pdf"
+  },
+  {
+    "symbol": "BR",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2018-06-18",
+    "known_on": "2018-06-11",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/722756_1hollybroadshuf252426finl.pdf"
+  },
+  {
+    "symbol": "CHE",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2018-06-18",
+    "known_on": "2018-06-11",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/722756_1hollybroadshuf252426finl.pdf"
+  },
+  {
+    "symbol": "HAE",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2018-06-18",
+    "known_on": "2018-06-11",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/722756_1hollybroadshuf252426finl.pdf"
+  },
+  {
+    "symbol": "CPRT",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2018-07-02",
+    "known_on": "2018-06-26",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/731759_june25drpepperclarifications.pdf"
+  },
+  {
+    "symbol": "EXEL",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-07-02",
+    "known_on": "2018-06-26",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/731759_june25drpepperclarifications.pdf"
+  },
+  {
+    "symbol": "CPRT",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2018-07-02",
+    "known_on": "2018-06-26",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/731759_june25drpepperclarifications.pdf"
+  },
+  {
+    "symbol": "VC",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-07-11",
+    "known_on": "2018-07-06",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/735954_4wglholdingvisteon.pdf"
+  },
+  {
+    "symbol": "ADNT",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-08-22",
+    "known_on": "2018-08-15",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/758751_dct4adie.pdf"
+  },
+  {
+    "symbol": "VAC",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-09-04",
+    "known_on": "2018-08-29",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/767353_unisys6marriot4ilg.pdf"
+  },
+  {
+    "symbol": "VAC",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2018-09-04",
+    "known_on": "2018-08-29",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/767353_unisys6marriot4ilg.pdf"
+  },
+  {
+    "symbol": "HQY",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-09-17",
+    "known_on": "2018-09-12",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/776955_health54energy8.pdf"
+  },
+  {
+    "symbol": "HQY",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2018-09-17",
+    "known_on": "2018-09-12",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/776955_health54energy8.pdf"
+  },
+  {
+    "symbol": "CHEF",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2018-10-10",
+    "known_on": "2018-10-05",
+    "sector": "Consumer Staples",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/794361_pennchefftntasgnvbtx546vv.pdf"
+  },
+  {
+    "symbol": "FTNT",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2018-10-11",
+    "known_on": "2018-10-05",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/794361_pennchefftntasgnvbtx546vv.pdf"
+  },
+  {
+    "symbol": "FTNT",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2018-10-11",
+    "known_on": "2018-10-05",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/794361_pennchefftntasgnvbtx546vv.pdf"
+  },
+  {
+    "symbol": "MMI",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2018-11-06",
+    "known_on": "2018-10-31",
+    "sector": "Real Estate",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/808381_acammilgndkeys-5426.pdf"
+  },
+  {
+    "symbol": "LGND",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2018-11-06",
+    "known_on": "2018-10-31",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/808381_acammilgndkeys-5426.pdf"
+  },
+  {
+    "symbol": "LGND",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-11-06",
+    "known_on": "2018-10-31",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/808381_acammilgndkeys-5426.pdf"
+  },
+  {
+    "symbol": "MTZ",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-11-12",
+    "known_on": "2018-11-08",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/813582_eqtspinb46superiorflotek.pdf"
+  },
+  {
+    "symbol": "UNFI",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2018-11-12",
+    "known_on": "2018-11-08",
+    "sector": "Consumer Staples",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/813582_eqtspinb46superiorflotek.pdf"
+  },
+  {
+    "symbol": "UNFI",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2018-11-12",
+    "known_on": "2018-11-08",
+    "sector": "Consumer Staples",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/813582_eqtspinb46superiorflotek.pdf"
+  },
+  {
+    "symbol": "JKHY",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2018-11-13",
+    "known_on": "2018-11-08",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/813582_eqtspinb46superiorflotek.pdf"
+  },
+  {
+    "symbol": "EQT",
+    "index_membership": "SP500",
+    "change": "removed",
+    "effective_on": "2018-11-13",
+    "known_on": "2018-11-08",
+    "sector": "Energy",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/813582_eqtspinb46superiorflotek.pdf"
+  },
+  {
+    "symbol": "EQT",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-11-13",
+    "known_on": "2018-11-08",
+    "sector": "Energy",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/813582_eqtspinb46superiorflotek.pdf"
+  },
+  {
+    "symbol": "JKHY",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2018-11-13",
+    "known_on": "2018-11-08",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/813582_eqtspinb46superiorflotek.pdf"
+  },
+  {
+    "symbol": "LW",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2018-12-03",
+    "known_on": "2018-11-27",
+    "sector": "Consumer Staples",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/822558_5lambrockdiamondpebblecvs46.pdf"
+  },
+  {
+    "symbol": "FANG",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2018-12-03",
+    "known_on": "2018-11-27",
+    "sector": "Energy",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/822558_5lambrockdiamondpebblecvs46.pdf"
+  },
+  {
+    "symbol": "CACI",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-12-03",
+    "known_on": "2018-11-27",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/822558_5lambrockdiamondpebblecvs46.pdf"
+  },
+  {
+    "symbol": "PEB",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2018-12-03",
+    "known_on": "2018-11-27",
+    "sector": "Real Estate",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/822558_5lambrockdiamondpebblecvs46.pdf"
+  },
+  {
+    "symbol": "LW",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2018-12-03",
+    "known_on": "2018-11-27",
+    "sector": "Consumer Staples",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/822558_5lambrockdiamondpebblecvs46.pdf"
+  },
+  {
+    "symbol": "ADUS",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2018-12-03",
+    "known_on": "2018-11-27",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/822558_5lambrockdiamondpebblecvs46.pdf"
+  },
+  {
+    "symbol": "CACI",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2018-12-03",
+    "known_on": "2018-11-27",
+    "sector": "Information Technology",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/822558_5lambrockdiamondpebblecvs46.pdf"
+  },
+  {
+    "symbol": "CE",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2018-12-24",
+    "known_on": "2018-12-20",
+    "sector": "Materials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/839558_celscript5.pdf"
+  },
+  {
+    "symbol": "TFX",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2019-01-18",
+    "known_on": "2019-01-16",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/856358_pcg456.pdf"
+  },
+  {
+    "symbol": "TFX",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2019-01-18",
+    "known_on": "2019-01-16",
+    "sector": "Health Care",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/856358_pcg456.pdf"
+  },
+  {
+    "symbol": "ATO",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2019-02-15",
+    "known_on": "2019-02-11",
+    "sector": "Utilities",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/870958_newfieldencana5.pdf"
+  },
+  {
+    "symbol": "SR",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2019-02-15",
+    "known_on": "2019-02-11",
+    "sector": "Utilities",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/870958_newfieldencana5.pdf"
+  },
+  {
+    "symbol": "ATO",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2019-02-15",
+    "known_on": "2019-02-11",
+    "sector": "Utilities",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/870958_newfieldencana5.pdf"
+  },
+  {
+    "symbol": "SR",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2019-02-15",
+    "known_on": "2019-02-11",
+    "sector": "Utilities",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/870958_newfieldencana5.pdf"
+  },
+  {
+    "symbol": "WAB",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2019-02-27",
+    "known_on": "2019-02-22",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/878161_ge5wabtec4goodyear.pdf"
+  },
+  {
+    "symbol": "GT",
+    "index_membership": "SP500",
+    "change": "removed",
+    "effective_on": "2019-02-27",
+    "known_on": "2019-02-22",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/878161_ge5wabtec4goodyear.pdf"
+  },
+  {
+    "symbol": "GT",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2019-02-27",
+    "known_on": "2019-02-22",
+    "sector": "Consumer Discretionary",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/878161_ge5wabtec4goodyear.pdf"
+  },
+  {
+    "symbol": "WAB",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2019-02-27",
+    "known_on": "2019-02-22",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/878161_ge5wabtec4goodyear.pdf"
+  },
+  {
+    "symbol": "TREX",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2019-04-01",
+    "known_on": "2019-03-27",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/898958_1dowspin100trex400.pdf"
+  },
+  {
+    "symbol": "XHR",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2019-04-01",
+    "known_on": "2019-03-27",
+    "sector": "Real Estate",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/898958_1dowspin100trex400.pdf"
+  },
+  {
+    "symbol": "TREX",
+    "index_membership": "SP600",
+    "change": "removed",
+    "effective_on": "2019-04-01",
+    "known_on": "2019-03-27",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/898958_1dowspin100trex400.pdf"
+  },
+  {
+    "symbol": "DOW",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2019-04-02",
+    "known_on": "2019-03-27",
+    "sector": null,
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/898958_1dowspin100trex400.pdf"
+  },
+  {
+    "symbol": "BHF",
+    "index_membership": "SP500",
+    "change": "removed",
+    "effective_on": "2019-04-03",
+    "known_on": "2019-03-27",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/898958_1dowspin100trex400.pdf"
+  },
+  {
+    "symbol": "BHF",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2019-04-03",
+    "known_on": "2019-03-27",
+    "sector": "Financials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/898958_1dowspin100trex400.pdf"
+  },
+  {
+    "symbol": "PBI",
+    "index_membership": "SP400",
+    "change": "removed",
+    "effective_on": "2019-04-03",
+    "known_on": "2019-03-27",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/898958_1dowspin100trex400.pdf"
+  },
+  {
+    "symbol": "PBI",
+    "index_membership": "SP600",
+    "change": "added",
+    "effective_on": "2019-04-03",
+    "known_on": "2019-03-27",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/898958_1dowspin100trex400.pdf"
+  },
+  {
+    "symbol": "CTVA",
+    "index_membership": "SP500",
+    "change": "added",
+    "effective_on": "2019-06-03",
+    "known_on": "2019-05-31",
+    "sector": null,
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/936758_correcteddwdpspin5blmn6.pdf"
+  },
+  {
+    "symbol": "FLR",
+    "index_membership": "SP500",
+    "change": "removed",
+    "effective_on": "2019-06-04",
+    "known_on": "2019-05-31",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/936758_correcteddwdpspin5blmn6.pdf"
+  },
+  {
+    "symbol": "FLR",
+    "index_membership": "SP400",
+    "change": "added",
+    "effective_on": "2019-06-04",
+    "known_on": "2019-05-31",
+    "sector": "Industrials",
+    "source": "https://www.spice-indices.com/idpfiles/spice-assets/resources/public/documents/936758_correcteddwdpspin5blmn6.pdf"
   }
 ]

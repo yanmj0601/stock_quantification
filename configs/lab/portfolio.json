@@ -1,8 +1,0 @@
-{
-  "ticket": {"id":"leaders-study","track":"portfolio","title":"强势股轮换与择时叠加","objective":"比较相同股票池与资金约束下的动量排序、降换手与叠加单股择时，检查回撤和相对 SPY 超额。","budget":3},
-  "proposals":[
-    {"hypothesis":"比较剔除最近一周的中期动量与默认排序","formula":"lag(close, 5) / lag(close, 60) - 1","summaries":{"portfolio":"维持十日调仓与十二只上限，单独评估排序差异"}},
-    {"hypothesis":"延长轮换间隔检验交易摩擦","formula":"lag(close, 5) / lag(close, 60) - 1","rebalance":20,"summaries":{"portfolio":"同一排序下将十日换仓改为二十日"}},
-    {"hypothesis":"在相同调仓计划上叠加冻结单股买卖信号","formula":"lag(close, 5) / lag(close, 60) - 1","rebalance":20,"overlay":true,"summaries":{"portfolio":"对照独立选股与联合组，单股信号只改变目标仓位，成交归组合账户"}}
-  ]
-}

@@ -1,4 +1,4 @@
-"""按上一交易日对齐 Cboe 官方 VIX 收盘，仅供锁定模型的增量模拟。"""
+"""按上一交易日对齐 Cboe 官方 VIX 收盘，用于增量行情衔接。"""
 import csv
 from datetime import date
 from io import StringIO
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import requests
 
-from evoquant.research.inputs import load_vix
+from evoquant.warehouse.inputs import load_vix
 
 _URL = 'https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv'
 _MAX_BYTES = 2 * 1024 * 1024

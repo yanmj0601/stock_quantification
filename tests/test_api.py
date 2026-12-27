@@ -193,13 +193,13 @@ def test_browser_origins_receive_cors_headers(tmp_path):
         "http://127.0.0.1:57818",
         "http://localhost:57818",
     ):
-        response = client.get("/api/studies", headers={"Origin": origin})
+        response = client.get("/api/research-topics", headers={"Origin": origin})
 
         assert response.status_code == 200
         assert response.headers["access-control-allow-origin"] == origin
 
         preflight = client.options(
-            "/api/studies",
+            "/api/research-topics",
             headers={
                 "Origin": origin,
                 "Access-Control-Request-Method": "POST",
@@ -218,11 +218,10 @@ def test_browser_origins_receive_cors_headers(tmp_path):
 
 
 
-def test_empty_collection_endpoints_return_empty_contracts(tmp_path, monkeypatch):
-    monkeypatch.setenv("EVOQUANT_LAB_ROOT", str(tmp_path))
+def test_empty_collection_endpoints_return_empty_contracts(tmp_path):
     client = _client(tmp_path)
 
-    assert client.get("/api/studies").json()["studies"] == []
+    assert client.get("/api/research-topics").json() == []
 
 
 def test_data_health_returns_json_summary(tmp_path):

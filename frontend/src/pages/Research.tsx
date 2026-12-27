@@ -1,154 +1,162 @@
-import Campaigns from '../lab/Campaigns';
-import { useState } from 'react';
-import { ArrowLeft, ArrowUpRight } from 'lucide-react';
-import {
-  basePath, percent, researchLink, shortId, stamp, trackName, useResult, type Catalog, type Role, type StudyRecord,
-} from '../lab/studies';
-import { FetchNotice, Kpis, Refresh, Status, Table, Versions } from '../lab/Shared';
-import Guidance, { CopyContext } from '../lab/Guidance';
-import { Comparison, Evolution } from '../lab/Exploration';
-import EvaluationAudit, { type AuditRun } from '../lab/EvaluationAudit';
-import PortfolioDiagnostics from '../lab/PortfolioDiagnostics';
-import ReviewPanel from '../lab/Review';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Check, Copy, MessageSquare, Plus, Reply, Send, X } from 'lucide-react';
+import { apiGet, apiPost } from '../api';
+import { FetchNotice, Refresh } from '../components/FetchNotice';
+import { useResult } from '../useResult';
+import './Research.css';
 
-const events: Record<string, string> = {
-  created: '创建课题', hypothesis: '提出假设', started: '开始实验', failed: '实验失败',
-  result: '实验结果', insight: '复盘', paused: '暂停', resumed: '恢复', cancelled: '终止',
-  guide: '人工引导', locked: '锁定策略', no_candidate: '无合格候选', summary: '工作摘要', recovered: '恢复进度',
-};
+type Topic = { id: string; title: string; count: number; updated_at: string };
+type Note = { seq: number; author: string; content: string; kind: string; created_at: string; reply_to: number | null };
+type Detail = Topic & { notes: Note[] };
+const base = '/api/research-topics';
+const labels = new Map(Object.entries({
+  goal: '研究目标', plan: '研究方案', progress: '进展', finding: '发现',
+  decision: '方向调整', question: '待讨论', comment: '留言', summary: '结论',
+}));
+const time = (date: string) => new Date(date).toLocaleString('zh-CN', {
+  month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+});
 
-// 只识别摘要中常用的粗体文本，不解析 HTML、图片或远程链接。
-function Summary({ text }: { text: string }) {
-  return <>{text.replace(/\n{2,}/g, '\n').split(/\*\*([^*\n]+)\*\*/g).map((part, i) =>
-    i % 2 ? <strong key={i}>{part}</strong> : part)}</>;
-}
-
-function Roles({ roles, study }: { roles: Role[]; study: StudyRecord }) {
-  const [roleId, setRoleId] = useState('');
-  const log = [...study.events].reverse();
-  const researcher = study.portfolio_study || study.portfolio_rebalance ? 'portfolio' : study.exploration ? 'timing' : null;
-  const studyRoles = roles.filter(role => role.id !== 'evaluator' && (!researcher || role.id === researcher));
-  const timeline = log.filter(row => !roleId || row.role === roleId);
-  const automatic: Record<string, string> = researcher
-    ? { lead: '研究调度', analyst: '自动复盘', market: '行情核验', engineer: '公式执行' } : {};
-  const roleName = (id: string) => automatic[id] ?? roles.find(item => item.id === id)?.name ??
-    ({ human: '人工', system: '执行器' } as Record<string, string>)[id] ?? id;
-  return <section className="lab-section">
-    <div className="lab-line"><h2>Agent 工作摘要</h2>
-      <select aria-label="筛选工作记录" value={roleId} onChange={e => setRoleId(e.target.value)}>
-        <option value="">全部工作记录</option>
-        {[...new Set([...studyRoles.map(row => row.id), ...log.map(row => row.role)])].map(id =>
-          <option value={id} key={id}>{roleName(id)}</option>)}
-      </select>
+function NewTopic({ close, created }: { close: () => void; created: (topic: Topic) => void }) {
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setSaving(true);
+    try {
+      created(await apiPost<Topic>(base, Object.fromEntries(form)));
+    } catch (e) {
+      setError((e as Error).message);
+      setSaving(false);
+    }
+  }
+  return <form className="topic-form" onSubmit={submit}>
+    <h2>新建课题</h2>
+    <label>课题名称<input name="title" maxLength={180} required autoFocus placeholder="用一句话描述研究问题" /></label>
+    <label>研究目标<textarea name="content" required maxLength={20000} rows={5}
+      placeholder="你想验证什么？有哪些资料、约束或衡量标准？" /></label>
+    <p className="muted-copy">保存后可复制课题信息给 Codex。创建课题不会自动启动任务。</p>
+    {error && <p className="auth-error" role="alert">{error}</p>}
+    <div className="action-row">
+      <button type="submit" className="primary-button" disabled={saving}>{saving ? '保存中…' : '保存课题'}</button>
+      <button type="button" className="small-button" disabled={saving} onClick={close}>取消</button>
     </div>
-    <div className="lab-roles">{studyRoles.map(role => {
-      const latest = log.find(row => row.role === role.id);
-      return <button type="button" key={role.id} aria-pressed={role.id === roleId}
-        onClick={() => setRoleId(role.id === roleId ? '' : role.id)}>
-        <strong>{role.name}</strong>
-        <span><Summary text={latest?.summary ?? role.duty} /></span>
-        <small>{latest ? stamp(latest.at) : role.id === 'reviewer' ? '独立审阅' : '暂无工作记录'}</small>
-      </button>;
-    })}</div>
-    <Table key={roleId} size={8} headers={['时间', '参与者', '动作', '工作内容', '版本']}
-      empty="本筛选条件下暂无公开工作记录。"
-      rows={timeline.map(row => [stamp(row.at), roleName(row.role), events[row.kind] ?? row.kind,
-        <div className="lab-copy"><Summary text={row.summary} /></div>, row.version ? <code title={row.version}>{shortId(row.version)}</code> : '—'])} />
-  </section>;
+  </form>;
 }
 
-export function Overview({ catalog, runs = [], admin = false, refresh = () => {} }: {
-  catalog: Catalog; runs?: AuditRun[]; admin?: boolean; refresh?: () => void;
-}) {
-  const [query, setQuery] = useState('');
-  const [track, setTrack] = useState('');
-  const studies = catalog.studies;
-  const filtered = studies.filter(row => (!track || row.track === track)
-    && (row.title + ' ' + row.id).toLowerCase().includes(query.trim().toLowerCase()));
-  return <>
-    <Kpis items={[
-      ['研究课题', studies.length], ['研究中', studies.filter(row => row.status === 'active').length],
-      ['已暂停', studies.filter(row => row.status === 'paused').length],
-      ['已锁定版本', studies.filter(row => row.status === 'locked').length],
-    ]} />
-    <Campaigns items={catalog.campaigns ?? []} admin={admin} refresh={refresh} />
-    <Comparison entries={catalog.explorations ?? []} />
-    <EvaluationAudit runs={runs} />
-    <section className="lab-section">
-      <div className="lab-line"><h2>课题列表</h2>
-        <div className="action-row">
-          <select aria-label="研究方向" value={track} onChange={e => setTrack(e.target.value)}>
-            <option value="">全部方向</option><option value="timing">单股择时</option><option value="portfolio">组合持仓</option>
-          </select>
-          <input type="search" aria-label="按标题或编号搜索" placeholder="搜索课题标题或编号" value={query} onChange={e => setQuery(e.target.value)} />
-        </div>
+export function Conversation({ topic, admin, refresh }: { topic: Detail; admin: boolean; refresh: () => void }) {
+  const [content, setContent] = useState('');
+  const [reply, setReply] = useState<Note>();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle');
+  const input = useRef<HTMLTextAreaElement>(null);
+  const goal = topic.notes[0];
+  const prompt = '请接续本项目研究课题 ' + topic.id + '「' + topic.title + '」。先用 uv run python tools/research_log.py show '
+    + topic.id + ' 阅读目标和讨论，按需要委派子智能体。请通过同一工具记录方案、关键证据、转向原因和结论，在重要决策前检查并回应最新留言。';
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (saving || !content.trim()) return;
+    setSaving(true);
+    setError('');
+    try {
+      await apiPost(base + '/' + topic.id + '/notes', { content, reply_to: reply?.seq });
+      setContent('');
+      setReply(undefined);
+      refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  const notes = topic.notes.slice(1).reverse();
+  return <article className="conversation">
+    <header>
+      <div><h2>{topic.title}</h2><span className="muted-copy">{topic.id} · {topic.count} 条记录</span></div>
+      <button className="small-button" type="button" onClick={async () => {
+        try { await navigator.clipboard.writeText(prompt); setCopy('done'); }
+        catch { setCopy('failed'); }
+      }}>{copy === 'done' ? <Check size={14} /> : <Copy size={14} />}{copy === 'done' ? '已复制' : '复制给 Codex'}</button>
+    </header>
+    {copy === 'failed' && <div role="alert">无法使用剪贴板，请手动复制<textarea readOnly value={prompt} /></div>}
+    <section className="topic-goal" id="note-1"><strong>研究目标</strong><p>{goal?.content}</p></section>
+    {admin && <form onSubmit={submit} className="comment-form">
+      {reply && <div className="reply-preview"><span>回复 #{reply.seq} · {reply.author}　{reply.content}</span>
+        <button type="button" aria-label="取消回复" disabled={saving} onClick={() => setReply(undefined)}><X size={14} /></button></div>}
+      <textarea aria-label="参与讨论" ref={input} value={content} maxLength={20000} disabled={saving} required
+        placeholder="补充资料、提出问题，或建议一个研究方向…" rows={2} onChange={e => setContent(e.target.value)} />
+      <div><span className="muted-copy">留言对团队可见，Codex 下次读取时可查看。</span>
+        <button type="submit" className="primary-button" disabled={saving || !content.trim()}>
+          <Send size={14} />{saving ? '保存中…' : '发送留言'}</button></div>
+      {error && <p className="auth-error" role="alert">{error}</p>}
+    </form>}
+    <h3>研究记录 <small>最近更新在前</small></h3>
+    {!notes.length && <p className="muted-copy">尚无进展。将课题复制给 Codex 后，可在这里查看它提交的研究记录。</p>}
+    <ol>{notes.map(note => <li id={'note-' + note.seq} key={note.seq} data-kind={note.kind}>
+      <div className="note-head">
+        <strong>{labels.get(note.kind) ?? note.kind}</strong><span>{note.author}</span>
+        <time dateTime={note.created_at}>{time(note.created_at)} · #{note.seq}</time>
+        {admin && <button type="button" disabled={saving} onClick={() => { setReply(note); input.current?.focus(); }}>
+          <Reply size={13} />回复</button>}
       </div>
-      <Table key={track + query} headers={['课题 / 编号', '研究方向', '状态', '已用 / 预算', '锁定版本', '最近更新', '详情']}
-        rows={filtered.map(study => [
-          <><a className="lab-link lab-copy" href={researchLink(study.id)}>{study.title}</a><small>{study.id}</small></>,
-          trackName[study.track], <Status status={study.status} />, `${study.used} / ${study.budget}`,
-          study.selected ? <code title={study.selected}>{shortId(study.selected)}</code> : '—', stamp(study.updated_at),
-          <a href={researchLink(study.id)} className="lab-link">查看课题 <ArrowUpRight size={13} /></a>,
-        ])} empty={studies.length ? '没有匹配的课题。' : '尚未创建课题。请在 Codex 中描述研究目标和实验预算，创建后在此查看进展。'} />
-    </section>
-  </>;
+      {note.reply_to && <button className="note-ref" type="button" onClick={() =>
+        document.getElementById('note-' + note.reply_to)?.scrollIntoView({ block: 'center' })}>
+        ↳ #{note.reply_to}　{topic.notes[note.reply_to - 1]?.content}
+      </button>}
+      <p>{note.content}</p>
+    </li>)}</ol>
+  </article>;
 }
 
-export function StudyDetail({ study, roles, admin, onChange }: {
-  study: StudyRecord; roles: Role[]; admin: boolean; onChange: (next: StudyRecord) => void;
-}) {
-  return <>
-    <div className="lab-line">
-      <h2>{study.title}　<Status status={study.status} /></h2>
-      <CopyContext key={study.context} context={study.context} />
-    </div>
-    {study.campaign && <p className="lab-copy">所属计划 <a className="lab-link" href="#/research">{study.campaign}</a>
-      ，跨批次引导和暂停请在研究总览操作。</p>}
-    <p className="lab-copy">{study.objective}</p>
-    <div className="lab-meta">
-      <span>{trackName[study.track]} · {study.id}</span><span>预算 {study.used} / {study.budget}</span>
-      <span>数据快照 <code title={study.snapshot}>{shortId(study.snapshot)}</code></span>
-      <span>更新于 {stamp(study.updated_at)}</span>
-    </div>
-    {study.slot && <div className="lab-meta">
-      <span>{{ model: '独立模型', rank: '仅调整排名', exit: '仅调整普通退出' }[study.slot]}</span>
-      <span>最大回撤上限 {percent(study.max_drawdown)}</span>
-      <span>最小年化改善 {percent(study.min_improvement)}</span>
-      {study.track === 'timing' && <span>硬止损 {percent(study.hard_stop)}</span>}
-      {study.patience != null && <span>连续无改善 {study.stale ?? 0} / {study.patience}</span>}
-    </div>}
-    {admin && ['active', 'paused'].includes(study.status) && <Guidance study={study} onChange={onChange} />}
-    {study.exploration && <Evolution data={study.exploration} id={study.id} />}
-    <PortfolioDiagnostics study={study} />
-    <Roles roles={roles} study={study} />
-    <section className="lab-section">
-      <h2>实验版本与对照</h2>
-      <Versions study={study} />
-    </section>
-    <section className="lab-section">
-      <h2>研究经验 · {study.memory.length} 条</h2>
-      {study.memory.length > 0 ? <ol>{study.memory.map((text, i) => <li className="lab-copy" key={i}><Summary text={text} /></li>)}</ol>
-        : <p className="muted-copy">尚无沉淀的研究经验。</p>}
-    </section>
-    {admin && study.status === 'locked' && <ReviewPanel study={study} />}
-  </>;
+// 长程课题只追加记录。轮询按上次读到的序号取增量，切换课题或手动刷新时重读全文。
+export async function readDiscussion(url: string, signal: AbortSignal, previous?: Detail): Promise<Detail> {
+  if (!previous) return apiGet<Detail>(url, signal);
+  const next = await apiGet<Detail>(url + '?after=' + previous.count, signal);
+  if (next.count < previous.count) return apiGet<Detail>(url, signal);
+  if (!next.notes.length) return previous;
+  return { ...next, notes: [...previous.notes, ...next.notes] };
+}
+
+function TopicView({ id, admin, reload, reloadKey }: { id: string; admin: boolean; reload: () => void; reloadKey: number }) {
+  const result = useResult<Detail>(base + '/' + encodeURIComponent(id), true, 10000, readDiscussion);
+  useEffect(() => { if (reloadKey) result.refresh(); }, [reloadKey]);
+  return <><FetchNotice {...result} />
+    {result.data && <Conversation topic={result.data} admin={admin && !result.error}
+      refresh={() => { result.refresh(); reload(); }} />}</>;
 }
 
 export default function Research({ id, admin }: { id?: string; admin: boolean }) {
-  const audits = useResult<{ runs: AuditRun[] }>(id ? undefined : '/api/evaluation-audits');
-  const catalog = useResult<Catalog>('/api/studies', !id);
-  const detail = useResult<StudyRecord>(id ? basePath(id) : undefined, true);
-  return <div className="lab">
-    <div className="lab-line">
-      {id ? <a className="lab-link" href="#/research"><ArrowLeft size={14} />全部课题</a>
-        : <h2>研究总览</h2>}
-      <Refresh busy={catalog.busy || detail.busy || audits.busy} refresh={() => { catalog.refresh(); detail.refresh(); audits.refresh(); }} />
-    </div>
-    <FetchNotice {...catalog} />
-    <FetchNotice {...detail} />
-    {!id && audits.error && <FetchNotice {...audits} />}
-    {!id && catalog.data && <Overview catalog={catalog.data} runs={audits.data?.runs} admin={admin && !catalog.error} refresh={catalog.refresh} />}
-    {id && detail.data && <StudyDetail key={id} study={detail.data}
-      roles={catalog.data?.roles ?? []} admin={admin && !detail.error} onChange={detail.replace} />}
+  const topics = useResult<Topic[]>(base, true);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [newTopic, setNewTopic] = useState(false);
+  const [search, setSearch] = useState('');
+  // 刷新列表时维持正在阅读的课题，避免新留言顶替当前讨论。
+  const [chosen, setChosen] = useState<string>();
+  const first = topics.data?.[0]?.id;
+  useEffect(() => { if (first && !chosen) setChosen(first); }, [first, chosen]);
+  const active = id ?? chosen ?? first;
+  return <div className="research-board">
+    <aside className="topics">
+      <header><h2>研究课题</h2><Refresh busy={topics.busy} refresh={() => { topics.refresh(); setReloadKey(k => k + 1); }} /></header>
+      {admin && <button className="primary-button" type="button" onClick={() => setNewTopic(true)}>
+        <Plus size={15} />新建课题</button>}
+      <FetchNotice {...topics} />
+      {topics.data && topics.data.length > 0 && <>
+        <input type="search" value={search} aria-label="搜索课题" placeholder="搜索课题" onChange={e => setSearch(e.target.value)} />
+        <nav aria-label="研究课题列表">{topics.data.filter(t => (t.title + t.id).toLowerCase().includes(search.trim().toLowerCase()))
+          .map(t => <a key={t.id} href={'#/research/' + t.id} onClick={() => setNewTopic(false)}
+            aria-current={!newTopic && t.id === active ? 'page' : undefined}>
+            <strong>{t.title}</strong><span>{time(t.updated_at)} · {t.count} 条记录</span></a>)}</nav>
+      </>}
+    </aside>
+    <section className="research-body">
+      {newTopic && admin ? <NewTopic close={() => setNewTopic(false)} created={t => {
+        setNewTopic(false); setSearch(''); topics.refresh(); window.location.hash = '/research/' + t.id;
+      }} /> : active ? <TopicView key={active} id={active} admin={admin} reload={topics.refresh} reloadKey={reloadKey} />
+        : topics.data && <div className="board-empty"><MessageSquare size={28} /><h2>还没有研究课题</h2>
+          <p>{admin ? '新建一个课题，记录你想验证的问题。' : '管理员创建课题后，研究方案和进展会显示在这里。'}</p></div>}
+    </section>
   </div>;
 }

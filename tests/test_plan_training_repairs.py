@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from evoquant.research.inputs import digest, fingerprint
+from evoquant.warehouse.inputs import digest, fingerprint
 from tools.plan_training_repairs import build, write_queue
 
 

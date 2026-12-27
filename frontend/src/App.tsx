@@ -3,7 +3,6 @@ import {
   FlaskConical,
   Settings,
   ListTree,
-  BriefcaseBusiness,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { readPage, visibleRoute, type Page } from './navigation';
@@ -12,25 +11,21 @@ import type { User } from './pages/Users';
 import { apiGet, apiPost, setAuthToken } from './api';
 
 const Research = lazy(() => import('./pages/Research'));
-const StudyReplay = lazy(() => import('./pages/StudyReplay'));
 const StockAnalysis = lazy(() => import('./pages/StockAnalysis'));
 const DataHealth = lazy(() => import('./pages/DataHealth'));
 const Users = lazy(() => import('./pages/Users'));
 
 const navItems = [
-  { key: 'research', label: '研究中心', icon: FlaskConical, intro: '跟踪研究课题、Agent 工作摘要与版本决策' },
-  { key: 'timing', label: '单股择时', icon: ListTree, intro: '查阅建仓、加减仓、清仓与逐股回放' },
-  { key: 'portfolio', label: '组合持仓', icon: BriefcaseBusiness, intro: '检查模拟持仓、调仓计划、收益与回撤' },
+  { key: 'research', label: '研究中心', icon: FlaskConical, intro: '跟踪研究方案、实验发现和讨论' },
+  { key: 'stockPool', label: '股票池', icon: ListTree, intro: '查看日线覆盖，管理共享自选和个人收藏' },
   { key: 'system', label: '系统管理', icon: Settings, intro: '同步市场行情、检查数据完整性和管理后台任务' },
 ] as const;
 
 const sections: Partial<Record<Page, [string, string, ReturnType<typeof readPage>['section']?][]>> = {
-  timing: [['timing', '策略训练回放'], ['stockPool', '股票池与每日信号', 'stocks']],
   system: [['system', '数据中心'], ['system/users', '用户管理', 'users']],
 };
 
 const sectionIntro = {
-  stocks: '管理自选，查看默认模拟策略的收盘信号和历史买卖点',
   users: '管理平台用户与登录权限',
 };
 
@@ -70,7 +65,7 @@ function App() {
   }
   const [route, setPage] = useState(() => readPage(window.location.hash));
   const admin = user?.role === 'admin';
-  const { page: active, section, study, version } = visibleRoute(route, admin);
+  const { page: active, section, topicId } = visibleRoute(route, admin);
   const current = navItems.find(item => item.key === active)!;
   useEffect(() => {
     const updatePage = () => setPage(readPage(window.location.hash));
@@ -79,16 +74,14 @@ function App() {
   }, []);
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [active, section, study, version]);
+  }, [active, section, topicId]);
 
   if (checking) return <main className="login-screen">正在验证登录…</main>;
   if (!user) return <Login onLogin={value => { setAuthError(''); setUser(value); }} />;
 
   const pages = {
-    research: <Research key={study} id={study} admin={admin} />,
-    timing: section === 'stocks' ? <StockAnalysis />
-      : <StudyReplay key="timing" track="timing" id={study} version={version} />,
-    portfolio: <StudyReplay key="portfolio" track="portfolio" id={study} version={version} />,
+    research: <Research key={topicId} id={topicId} admin={admin} />,
+    stockPool: <StockAnalysis />,
     system: section === 'users' && admin ? <Users /> : <DataHealth />,
   };
 

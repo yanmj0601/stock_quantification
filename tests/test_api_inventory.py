@@ -1,5 +1,5 @@
 """逐一验证 OpenAPI 全部操作；只使用独立测试库和确定性行情提供方。"""
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 import json
 import os
 from pathlib import Path
@@ -69,44 +69,11 @@ def test_every_openapi_operation_has_successful_authenticated_workflow(monkeypat
     request('GET', '/api/instruments/page?page_size=2&q=A&favorites_only=true')
     request('DELETE', '/api/instruments/US/AAA/favorite', expected=204)
     request('GET', '/api/data-sync/jobs?summary=true&limit=1')
-    snapshot = tmp_path / 'published.json'
-    snapshot.write_text(json.dumps({
-        'market': 'US', 'as_of_date': '2026-01-02', 'version': 'v1', 'publication_id': 'inventory',
-        'robot_default': True, 'history': {'AAA': {'candles': [['2026-01-02', 100, 101, 99, 100]], 'points': []}},
-    }))
-    monkeypatch.setenv('EVOQUANT_TIMING_PUBLICATION', str(snapshot))
-    request('GET', '/api/timing/signals')
-    request('GET', '/api/timing/history/US/AAA')
-    from evoquant.lab.artifacts import archive
-    from evoquant.lab.control import Journal, Proposal, Ticket
-    from evoquant.lab.review import Review
-
-    monkeypatch.setenv('EVOQUANT_LAB_ROOT', str(tmp_path / 'lab'))
-    monkeypatch.setenv('EVOQUANT_REVIEW_ROOT', str(tmp_path / 'review'))
-    log = Journal()
-    log.create(Ticket(id='api', title='契约', objective='隔离测试', track='portfolio', budget=1), 'test')
-    request('GET', '/api/evaluation-audits')
-    request('GET', '/api/studies')
-    request('GET', '/api/studies/api')
-    request('POST', '/api/studies/api/controls', {'action': 'guide', 'note': '保持风险约束'})
-    from evoquant.lab.campaign import Plan, Store
-    from evoquant.research.inputs import save
-    plan = Plan(id='api-chain', source='timing-seed', version='v1', objective='控制回撤',
-                daily_batches=10, batch_size=20)
-    chain = Store(log, plan.id)
-    save(chain.path, dict(plan=plan.model_dump(), status='active', day=chain.today(), slots={},
-                          batches=[], revision=0, controls=[], guidance=[], source=plan.source,
-                          version=plan.version, stalled=0))
-    paused = request('POST', '/api/research-campaigns/api-chain/controls', {'action': 'pause'})
-    assert paused['status'] == 'paused' and paused['today_used'] == 0
-    version = log.start('api', Proposal(hypothesis='契约样例', formula='close'))
-    artifact = archive(log.folder('api') / version, {'curve': []}, None, None)
-    log.finish('api', version, {'annual': .1}, {'annual': .05}, [], '测试', artifact)
-    request('GET', f'/api/studies/api/rounds/{version}')
-    Review(log).record('api', version, 'test', True, '隔离测试', '2021-01-01', '2021-12-31')
-    request('GET', '/api/studies/api/review')
-    request('POST', '/api/studies/api/decisions', {'version': version, 'snapshot': 'test',
-                                                  'action': 'reject', 'note': '测试未发布'})
+    assert request('GET', '/api/research-topics') == []
+    topic = request('POST', '/api/research-topics', {'title': '课题', 'content': '研究目标'}, 201)
+    path = '/api/research-topics/' + topic['id']
+    request('POST', path+'/notes', {'content': '补充观察', 'reply_to': 1}, 201)
+    assert len(request('GET', path)['notes']) == 2
     job = request('POST', '/api/data-sync/US/bars/jobs', {'mode': 'initial', 'batch_size': 4}, 201)
     request('GET', '/api/tasks')
     task = next(item for item in request('GET', '/api/tasks?kind=bar_sync') if item['resource_id'] == job['id'])

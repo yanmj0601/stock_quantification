@@ -39,7 +39,7 @@ def record_observation(conn: PostgresConnectionWrapper, market: Market,
 
 def import_history(store: PostgreSQLStore, path: Path, market: Market) -> int:
     """导入节选或整段历史，修订需使用新的实际可知日，任一冲突回滚整批。"""
-    from evoquant.lab.universe import read_snapshots
+    from evoquant.warehouse.universe import read_snapshots
 
     inserted = 0
     now = utc_now().isoformat()
@@ -83,7 +83,7 @@ def import_history(store: PostgreSQLStore, path: Path, market: Market) -> int:
 def export_history(store: PostgreSQLStore, path: Path, market: Market, *,
                    observations: bool = False) -> int:
     """临时写出后再发布，拒绝覆盖现有文件。观测值只能单独导出。"""
-    from evoquant.lab.universe import read_snapshots
+    from evoquant.warehouse.universe import read_snapshots
 
     kinds = ['prior', 'observed'] if observations else ['historical']
     count = 0

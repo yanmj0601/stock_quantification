@@ -1,5 +1,4 @@
 """新浪中文名称解析、补齐和降级行为。"""
-import pytest
 from evoquant.domain import Market
 from evoquant.services.instruments import InstrumentMaster, InstrumentRecord
 from evoquant.storage import PostgreSQLStore

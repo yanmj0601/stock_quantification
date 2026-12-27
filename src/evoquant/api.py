@@ -9,7 +9,7 @@ from evoquant.services.auth import register_auth
 from evoquant.services.auto_sync import AutoBarSyncService
 from evoquant.storage import PostgreSQLStore
 from evoquant.routes.dependencies import ProviderFactory, _store, _provider_factory, _default_provider_factory
-from evoquant.routes import market_data, signals, tasks, studies
+from evoquant.routes import market_data, tasks, research
 
 ADMIN_CONSOLE_ORIGINS = (
     "http://127.0.0.1:5173",
@@ -91,7 +91,7 @@ def _auto_scheduler_loop(app: FastAPI, stop_event: threading.Event, market: Mark
 
 
 def register_routes(app: FastAPI) -> None:
-    for module in (market_data, signals, tasks, studies):
+    for module in (market_data, tasks, research):
         module.register_routes(app)
 
 

@@ -96,7 +96,7 @@ class InstrumentMaster:
                 if replace_market is Market.US:
                     conn.execute('''INSERT INTO benchmark_bars SELECT * FROM market_bars
                         WHERE market='US' AND symbol='SPY' ON CONFLICT(symbol,market,session) DO NOTHING''')
-                # 离池仅取消当期成分资格。历史主档、日线和复权信息继续供回放使用。
+                # 离池仅取消当期成分资格。历史主档、日线和复权信息继续保留。
                 record_observation(conn, replace_market, now, before=False)
 
     def refresh_chinese_names(self, market: Market, symbols: list[str]) -> None:

@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 
 from evoquant.domain import Market
-from evoquant.lab.universe import load_history, read_snapshots
+from evoquant.warehouse.universe import load_history, read_snapshots
 from evoquant.services.universe_history import export_history, import_history
 from evoquant.storage import PostgreSQLStore
 
@@ -28,7 +28,7 @@ def main() -> None:
         parser.error('--observations 仅适用于 export')
     market = Market(args.market)
     if args.window:
-        from evoquant.research.registry import read_manifest
+        from evoquant.warehouse.inputs import read_manifest
 
         manifest = read_manifest(args.window)
         if manifest['market'] != market.value:

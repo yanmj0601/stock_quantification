@@ -58,13 +58,12 @@ def test_universe_replacement_preserves_old_quotes_and_limits_sync_to_active_mem
     assert [row.symbol for row in master.list_by_market(Market.US) if row.tradable] == ['NEW']
 
 
-def test_legacy_us_backfill_alias_advises_migration_without_changing_flags():
+def test_daily_backfill_cli_supports_us_market():
     from pathlib import Path
     import subprocess
     import sys
 
     root = Path(__file__).resolve().parents[1]
-    result = subprocess.run([sys.executable, 'tools/backfill_us_daily_bars.py', '--help'],
+    result = subprocess.run([sys.executable, 'tools/backfill_daily_bars.py', '--market', 'US', '--help'],
                             cwd=root, capture_output=True, text=True, check=True, timeout=20)
-    assert 'backfill_daily_bars.py --market US' in result.stderr
     assert '--apply' in result.stdout and '--market' in result.stdout

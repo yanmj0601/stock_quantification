@@ -1,9 +1,10 @@
-"""策略基准行情独立存储，不进入候选股票池。"""
+"""基准行情独立存储，不进入股票池。"""
 from datetime import date, timedelta
 from evoquant.domain import Market, utc_now
 from evoquant.services.market_data import _bar_from_row
 
 US_INDICES = ('^GSPC', '^IXIC')
+MARKET_BENCHMARKS = {Market.US: ('SPY', 'QQQ', *US_INDICES), Market.CN: ('000300.SH',)}
 COLUMNS = 'symbol,market,session,open,high,low,close,volume,amount,adjusted,suspended,limit_up,limit_down,source,updated_at'
 
 

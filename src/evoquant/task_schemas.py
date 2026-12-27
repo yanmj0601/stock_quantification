@@ -1,9 +1,9 @@
-"""跨业务任务的公开查询契约。"""
+"""行情同步任务契约。"""
 from typing import Any, Literal
 from pydantic import BaseModel
 
 TaskStatus = Literal['queued','running','cancelling','succeeded','partial','blocked','failed','cancelled','timed_out','interrupted']
-TaskKind = Literal['bar_sync','signal_scan','backtest']
+TaskKind = Literal['bar_sync']
 
 
 class TaskSummary(BaseModel):

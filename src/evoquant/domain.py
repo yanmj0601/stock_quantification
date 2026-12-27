@@ -17,9 +17,3 @@ class Market(str, Enum):
     US = "US"
     CN = "CN"
     CRYPTO = "CRYPTO"
-
-
-class SignalSide(str, Enum):
-    BUY = "buy"
-    HOLD = "hold"
-    SELL = "sell"

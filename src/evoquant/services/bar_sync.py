@@ -180,14 +180,6 @@ class BarSyncJobService:
             return self._create_frozen_job(market, symbols, mode='incremental',
                                            batch_size=25, scheduled_for=key, conn=conn)
 
-    def latest_completed_attempt_id(self, market: Market, session: date) -> str | None:
-        with self.store.connection() as conn:
-            row = conn.execute(
-                """SELECT id,status FROM bar_sync_jobs WHERE market=? AND mode='incremental' AND scheduled_for=?
-                   ORDER BY created_at DESC,id DESC LIMIT 1""", (market.value, session.isoformat()),
-            ).fetchone()
-        return row['id'] if row and row['status'] in ('success', 'partial') else None
-
     @staticmethod
     def _present_on_session(conn, market: Market, session: date, symbols: list[str]) -> set[str]:
         if not symbols:
@@ -215,31 +207,29 @@ class BarSyncJobService:
                 WHERE kind='bar_sync' AND resource_id=? AND (?::text IS NULL OR id=?)
                 ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE
             """, (source_job_id, task_id, task_id)).fetchone()
-            if task_id and not task:
-                raise KeyError(task_id)
+            if task is None:
+                raise KeyError(task_id or source_job_id)
             row = conn.execute("SELECT * FROM bar_sync_jobs WHERE id=? FOR UPDATE",
                                (source_job_id,)).fetchone()
             if row is None:
                 raise KeyError(source_job_id)
             source = self._from_row(row)
-            if (task['status'] if task else source.status) in ACTIVE:
+            if task['status'] in ACTIVE:
                 raise ValueError('任务尚未结束，不能重试')
-            targets = list(source.target_symbols)
-            if task:
-                active = conn.execute("""
-                    SELECT b.* FROM bar_sync_jobs b JOIN task_runs t ON t.resource_id=b.id
-                    WHERE t.retry_of=? AND t.kind='bar_sync'
-                      AND t.status IN ('queued','running','cancelling') LIMIT 1
-                """, (task['id'],)).fetchone()
-                if active:
-                    return self._from_row(active), False
-                targets = loads(task['input_payload']).get('target_symbols', targets)
+            active = conn.execute("""
+                SELECT b.* FROM bar_sync_jobs b JOIN task_runs t ON t.resource_id=b.id
+                WHERE t.retry_of=? AND t.kind='bar_sync'
+                  AND t.status IN ('queued','running','cancelling') LIMIT 1
+            """, (task['id'],)).fetchone()
+            if active:
+                return self._from_row(active), False
+            targets = loads(task['input_payload']).get('target_symbols', list(source.target_symbols))
             remaining = _failed_symbols(source.failures) + targets[source.completed_symbols:]
             symbols = eligible(conn, source.market, list(dict.fromkeys(remaining)))
             if not symbols:
                 raise ValueError("source job has no failed symbols to retry")
             job = self._create_frozen_job(
-                source.market, symbols, conn=conn, retry_of=task['id'] if task else None,
+                source.market, symbols, conn=conn, retry_of=task['id'],
                 mode="initial" if source.mode in {"initial", "manual", "retry"} else "incremental",
                 batch_size=batch_size,
             )
@@ -250,9 +240,8 @@ class BarSyncJobService:
         tasks = TaskRunService(self.store)
         task = tasks.for_resource(job_id)
         if task is None:
-            job = self.get_job(job_id)
-            task = tasks.create('bar_sync', {'market':job.market.value,'mode':job.mode,
-                'batch_size':job.batch_size,'target_symbols':list(job.target_symbols)}, resource_id=job_id)
+            # 行情批次与任务必须同事务创建，缺失关联时不能自行恢复执行。
+            raise KeyError(job_id)
         token = tasks.claim(task['id'])
         if token is None:
             return self.get_job(job_id)
@@ -316,12 +305,8 @@ class BarSyncJobService:
         if job.scheduled_for and isinstance(provider, FailoverProvider):
             provider.required_session = today
         if job.market in (Market.US, Market.CN) and hasattr(provider, 'refetch_selected'):
-            from evoquant.services.benchmarks import BenchmarkDataService, US_INDICES
-            from evoquant.services.timing_benchmarks import ETF_BENCHMARKS
-            from evoquant.services.research_panel import BENCHMARKS
-            benchmarks = ((*ETF_BENCHMARKS, *US_INDICES) if job.market is Market.US
-                          else (BENCHMARKS[job.market],))
-            for symbol in benchmarks:
+            from evoquant.services.benchmarks import BenchmarkDataService, MARKET_BENCHMARKS
+            for symbol in MARKET_BENCHMARKS[job.market]:
                 try:
                     if not BenchmarkDataService(self.store).sync(
                         provider, market=job.market, symbol=symbol, today=today, before_write=before_write,

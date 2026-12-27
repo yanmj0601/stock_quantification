@@ -1,0 +1,6 @@
+# 在现有行情代理和证券生命周期配置之后加载，仅切换应用镜像。研究记录由 PostgreSQL 保存。
+services:
+  backend:
+    image: evoquant-backend:${RELEASE_TAG:?设置发布版本}
+  frontend:
+    image: evoquant-frontend:${RELEASE_TAG:?设置发布版本}

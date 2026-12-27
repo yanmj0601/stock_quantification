@@ -1,4 +1,4 @@
-from evoquant.storage import PostgreSQLStore, _ensure_column
+from evoquant.storage import PostgreSQLStore
 
 
 def test_default_database_is_nas(monkeypatch):
@@ -7,24 +7,19 @@ def test_default_database_is_nas(monkeypatch):
     assert PostgreSQLStore().dsn == "postgresql://stock_quantification_app@192.168.124.18:45869/evoquant"
 
 
-def test_schema_inspection_uses_current_schema_and_only_alters_if_missing():
-    from unittest.mock import Mock
+def test_initialization_has_no_historical_migrations():
+    import re
+    from pathlib import Path
+    from unittest.mock import MagicMock
 
-    conn = Mock()
-    result = conn.execute.return_value
-    result.fetchall.return_value = [{"column_name": "scheduled_for"}]
-    _ensure_column(conn, "bar_sync_jobs", "scheduled_for", "TEXT")
-    assert conn.execute.call_count == 1
-    query, params = conn.execute.call_args.args
-    assert "table_schema = current_schema()" in query
-    assert "table_name = ?" in query
-    assert params == ("bar_sync_jobs",)
-
-    conn.reset_mock()
-    result.fetchall.return_value = []
-    _ensure_column(conn, "bar_sync_jobs", "scheduled_for", "TEXT")
-    assert conn.execute.call_count == 2
-    conn.execute.assert_called_with("ALTER TABLE bar_sync_jobs ADD COLUMN scheduled_for TEXT")
+    store = MagicMock()
+    PostgreSQLStore.initialize(store)
+    conn = store.connection.return_value.__enter__.return_value
+    runtime = ' '.join(call.args[0] for call in conn.executescript.call_args_list)
+    documented = (Path(__file__).resolve().parents[1] / 'docs/sql/初始化.sql').read_text()
+    for script in (runtime, documented):
+        assert 'CREATE TABLE IF NOT EXISTS task_runs' in script
+        assert not re.search(r'(?i)\b(ALTER|INSERT|UPDATE|DELETE|DROP|TRUNCATE)\b', script)
 
 
 def test_documented_initialization_sql_matches_runtime_tables():
@@ -52,8 +47,9 @@ def test_documented_initialization_sql_matches_runtime_tables():
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 script = node.value
                 runtime.update(tables(script))
-    assert len(runtime) == 21
-    assert "timing_watch_items" not in runtime
+    assert len(runtime) == 18
+    assert {"strategies", "strategy_versions", "signal_scans", "signal_results",
+            "backtest_runs", "timing_watch_items"}.isdisjoint(runtime)
     assert "universe_snapshots" in runtime
     assert "market_bar_adjustments" in runtime
     assert tables((root / "docs/sql/初始化.sql").read_text()) == runtime

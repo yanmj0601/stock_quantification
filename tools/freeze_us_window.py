@@ -13,9 +13,9 @@ from tempfile import TemporaryDirectory
 import psycopg2
 
 from evoquant.domain import Market, utc_now
-from evoquant.research.quotes import checked_prices
-from evoquant.research.inputs import digest, save
-from evoquant.research.registry import batch_path, read_manifest
+from evoquant.warehouse.quotes import checked_prices
+from evoquant.warehouse.inputs import digest, save
+from evoquant.warehouse.inputs import batch_path, read_manifest
 from evoquant.services.kline_completeness import market_sessions
 from evoquant.storage import PostgresCursorWrapper
 
