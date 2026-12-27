@@ -2032,6 +2032,76 @@
         ],
         "title": "Alert"
       },
+      "ArchiveProgress": {
+        "properties": {
+          "session": {
+            "type": "string",
+            "title": "Session"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "complete": {
+            "type": "integer",
+            "title": "Complete"
+          },
+          "decade": {
+            "type": "integer",
+            "title": "Decade"
+          },
+          "partial": {
+            "type": "integer",
+            "title": "Partial"
+          },
+          "review": {
+            "type": "integer",
+            "title": "Review"
+          },
+          "retry": {
+            "type": "integer",
+            "title": "Retry"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "bars": {
+            "type": "integer",
+            "title": "Bars"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session",
+          "total",
+          "complete",
+          "decade",
+          "partial",
+          "review",
+          "retry",
+          "pending",
+          "bars",
+          "checked_at",
+          "enabled"
+        ],
+        "title": "ArchiveProgress"
+      },
       "BarSyncJobCreate": {
         "properties": {
           "mode": {
@@ -2195,6 +2265,27 @@
       },
       "DataHealthOverview": {
         "properties": {
+          "scheduler_owner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduler Owner"
+          },
+          "archive": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArchiveProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "dataset_count": {
             "type": "integer",
             "title": "Dataset Count"
@@ -2216,6 +2307,8 @@
         },
         "type": "object",
         "required": [
+          "scheduler_owner",
+          "archive",
           "dataset_count",
           "markets",
           "raw_fields"

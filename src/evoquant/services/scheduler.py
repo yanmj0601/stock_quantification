@@ -1,9 +1,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 
 from evoquant.domain import Market, new_id, utc_now
 from evoquant.storage import PostgreSQLStore
+
+
+def nas_owns_scheduler() -> bool:
+    """只有部署主机的私密环境显式声明角色，共享库中的开关不能给本机授权。"""
+    return os.getenv('EVOQUANT_SCHEDULER_OWNER') == 'nas'
+
+
+def pool_maintenance_enabled() -> bool:
+    return nas_owns_scheduler() and os.getenv('EVOQUANT_DAILY_POOL') == '1'
 
 
 @dataclass(frozen=True)

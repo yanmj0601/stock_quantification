@@ -16,7 +16,7 @@ EvoQuant 管理美股和 A 股行情，供 Codex 研究和团队讨论使用。
 
 网页负责协作，不自动启动模型。接续课题、使用命令或定位进度不同步时，参见 [Codex 自主研究与后台协作](docs/Codex自主研究与后台协作.md)。
 
-重要实验可用 `uv run python tools/experiments.py` 保存输入、脚本摘要和报告。研究中心可对照收益、回撤及典型交易。模拟账户可用 `uv run python tools/research_log.py feedback 策略编号` 查看近期情况，用 `uv run python tools/replay_strategy.py verify 策略编号` 只读复核。详见[实验管理与一致性验证](docs/实验管理与一致性验证.md)。
+按策略从仓库导出研究日线可用 `uv run python tools/replay_strategy.py freeze --help`，再用 `replay` 离线复算。重要实验可用 `uv run python tools/experiments.py` 保存输入、脚本摘要和报告。研究中心可对照收益、回撤及典型交易。模拟账户可用 `uv run python tools/research_log.py feedback 策略编号` 查看近期情况，用 `uv run python tools/replay_strategy.py verify 策略编号` 只读复核。详见[实验管理与一致性验证](docs/实验管理与一致性验证.md)。
 
 ## 本地启动
 
@@ -46,7 +46,7 @@ npm run dev -- --port 5173 --strictPort
 - 管理台地址：[http://127.0.0.1:5173](http://127.0.0.1:5173)
 - 后端接口地址：[http://127.0.0.1:8000](http://127.0.0.1:8000)
 
-源码不会自动加载环境文件。本地应用工厂默认关闭定时行情同步，避免与 NAS 重复执行。
+源码不会自动加载环境文件。本机只启动接口。共享库中的排程仅由 NAS 持有，生产入口也要求 NAS 部署环境显式指定调度角色。不要把 NAS 的调度角色复制到本机。每日全市场扫描、盘前复核及十年历史补录都在 NAS 执行。
 
 ## 测试与检查
 

@@ -466,6 +466,19 @@ CREATE TABLE IF NOT EXISTS benchmark_bars (
                     volume DOUBLE PRECISION NOT NULL, amount DOUBLE PRECISION NOT NULL,
                     source TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (security_id, session)
                 );
+                CREATE TABLE IF NOT EXISTS us_archive_state (
+                    security_id TEXT PRIMARY KEY, symbol TEXT NOT NULL, cik TEXT NOT NULL,
+                    target TEXT NOT NULL, start_on TEXT NOT NULL, first_session TEXT, latest_session TEXT,
+                    bar_count BIGINT NOT NULL, missing BIGINT NOT NULL, state TEXT NOT NULL,
+                    attempts BIGINT NOT NULL, reason TEXT NOT NULL, checked_at TEXT NOT NULL,
+                    retry_after TEXT, source TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS us_archive_bars (
+                    security_id TEXT NOT NULL REFERENCES us_archive_state(security_id),
+                    session TEXT NOT NULL, open NUMERIC NOT NULL, high NUMERIC NOT NULL,
+                    low NUMERIC NOT NULL, close NUMERIC NOT NULL, volume BIGINT NOT NULL,
+                    PRIMARY KEY(security_id, session)
+                );
                 CREATE TABLE IF NOT EXISTS us_history_state (
                     security_id TEXT PRIMARY KEY, symbol TEXT NOT NULL, session TEXT NOT NULL,
                     phase TEXT NOT NULL, state TEXT NOT NULL, attempts BIGINT NOT NULL,

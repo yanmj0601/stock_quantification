@@ -3,6 +3,7 @@ services:
   backend:
     image: evoquant-backend:${RELEASE_TAG:?设置发布版本}
     environment:
+      EVOQUANT_SCHEDULER_OWNER: ${EVOQUANT_SCHEDULER_OWNER:-disabled}
       EVOQUANT_DAILY_POOL: "1"
   frontend:
     image: evoquant-frontend:${RELEASE_TAG:?设置发布版本}

@@ -10,6 +10,7 @@ from evoquant.domain import Market, new_id, utc_now
 from evoquant.providers.longbridge import LongbridgeProvider
 from evoquant.providers.us_directory import Candidate, fetch_directory, secondary_caps
 from evoquant.services.kline_completeness import session_close, session_closes
+from evoquant.services.scheduler import pool_maintenance_enabled
 from evoquant.storage import PostgreSQLStore, dumps, loads
 
 EASTERN = ZoneInfo('America/New_York')
@@ -160,6 +161,8 @@ def publish(store: PostgreSQLStore, day: date, phase: str, decisions: list[Decis
 
 def scan(store: PostgreSQLStore, provider: LongbridgeProvider, day: date, phase: str) -> dict:
     """盘前只复核收盘时的目录，防止次日目录改变已知的证券身份。"""
+    if not pool_maintenance_enabled():
+        raise RuntimeError('全市场扫描仅在 NAS 维护进程中运行')
     with store.connection() as conn:
         existing = conn.execute("SELECT phase,summary,id FROM us_pool_snapshots WHERE session=? ORDER BY phase DESC",
                                 (str(day),)).fetchone()

@@ -3,7 +3,6 @@ from dataclasses import asdict
 from datetime import date, datetime, time, timedelta
 import hashlib
 import logging
-import math
 import os
 from pathlib import Path
 import signal
@@ -14,6 +13,7 @@ from zoneinfo import ZoneInfo
 from evoquant.domain import Market, new_id, utc_now
 from evoquant.services.kline_completeness import latest_completed_session, session_closes
 from evoquant.services.paper_alerts import observe
+from evoquant.services.paper_inputs import Waiting, daily_rows
 from evoquant.services.paper_execution import advance_day, check_jump, execution_version, fingerprint
 from evoquant.storage import PostgreSQLStore, dumps, loads
 from evoquant.strategies import CATALOG, Strategy
@@ -22,13 +22,13 @@ LOGGER = logging.getLogger(__name__)
 PACKAGE = Path(__file__).resolve().parents[1] / 'strategies'
 
 
-class Waiting(RuntimeError):
-    """行情尚未齐备，保留上一个检查点。"""
-
-
 def definition(spec: Strategy) -> dict:
     code = (PACKAGE / f'{spec.module}.py').read_bytes()
-    return {**asdict(spec), 'revision': hashlib.sha256(code).hexdigest()}
+    fields = asdict(spec)
+    if not spec.us_security_ids:
+        # 未指定独立历史的原有账户保持发布定义与代码摘要不变。
+        fields.pop('us_security_ids')
+    return {**fields, 'revision': hashlib.sha256(code).hexdigest()}
 
 
 def run_strategy(spec: Strategy, context: dict) -> list:
@@ -65,45 +65,9 @@ def _read_inputs(conn, spec: Strategy, session: date, previous: dict | None) -> 
     since = session - timedelta(days=max(20, spec.lookback * 2 + 15))
     calendar = session_closes(spec.market, since, session)
     days = list(calendar)[-spec.lookback:]
-    if len(days) < spec.lookback:
-        raise Waiting('历史交易日不足')
-    rows = conn.execute("""
-        SELECT b.symbol,b.session,b.open,b.high,b.low,b.close,b.volume,b.amount,
-               b.suspended,b.limit_up,b.limit_down,b.source,b.updated_at,i.lot_size,
-               a.original_open,a.original_high,a.original_low,a.original_close,
-               a.cash_dividend,a.split_ratio
-        FROM market_bars b JOIN instruments i USING (market,symbol)
-        LEFT JOIN market_bar_adjustments a USING (market,symbol,session,source)
-        WHERE b.market=? AND b.symbol=ANY(?) AND b.session=ANY(?) ORDER BY b.session
-    """, (spec.market.value, symbols, [d.isoformat() for d in days])).fetchall()
-    history = {symbol: [] for symbol in symbols}
-    bars, lots = {}, {}
-    for row in rows:
-        symbol = row['symbol']
-        day = date.fromisoformat(row['session'])
-        stamp = datetime.fromisoformat(row['updated_at'])
-        if stamp.tzinfo is None or stamp < calendar[day]:
-            raise Waiting(f'{symbol} 缺少 {day} 收盘后确认的日线')
-        item = {key: row[key] for key in ('session', 'open', 'high', 'low', 'close', 'volume',
-                                           'amount', 'suspended', 'limit_up', 'limit_down', 'source')}
-        if not all(math.isfinite(item[k]) and item[k] > 0 for k in ('open', 'high', 'low', 'close')):
-            raise Waiting(f'{symbol} 在 {day} 价格无效')
-        history[symbol].append(item)
-        if day != session:
-            continue
-        # 信号使用仓库序列，成交和持仓优先用同源原价，不重复复权。
-        bar = dict(item, split=row['split_ratio'] or 0, dividend=row['cash_dividend'] or 0)
-        if row['original_close'] is not None:
-            for key in ('open', 'high', 'low', 'close'):
-                bar[key] = row['original_' + key]
-        if (not all(math.isfinite(bar[k]) and bar[k] > 0 for k in ('open', 'high', 'low', 'close'))
-                or not all(math.isfinite(bar[k]) and bar[k] >= 0 for k in ('volume', 'split', 'dividend'))):
-            raise Waiting(f'{symbol} 的成交数据需要核对')
-        lots[symbol] = max(1, row['lot_size'])
-        bars[symbol] = bar
-    for symbol in symbols:
-        if len(history[symbol]) < spec.lookback:
-            raise Waiting(f'{symbol} 等待 {session} 及所需历史日线补齐')
+    rows = daily_rows(conn, spec, {d: calendar[d] for d in days})
+    history = {symbol: [r['signal_bars'][symbol] for r in rows] for symbol in symbols}
+    bars, lots = rows[-1]['bars'], rows[-1]['lots']
     try:
         check_jump(previous, bars)
     except ValueError as exc:

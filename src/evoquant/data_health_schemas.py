@@ -71,7 +71,23 @@ class MarketDataOverview(BaseModel):
     completeness: KlineCompleteness
 
 
+class ArchiveProgress(BaseModel):
+    session: str
+    total: int
+    complete: int
+    decade: int
+    partial: int
+    review: int
+    retry: int
+    pending: int
+    bars: int
+    checked_at: str | None
+    enabled: bool
+
+
 class DataHealthOverview(BaseModel):
+    scheduler_owner: str | None
+    archive: ArchiveProgress | None
     dataset_count: int
     markets: list[MarketDataOverview]
     raw_fields: list[str]

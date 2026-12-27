@@ -142,4 +142,3 @@ def test_cn_partial_retry_only_requests_missing_symbols(monkeypatch):
     result = daily.refresh_cn(store, DAY)
     assert provider.calls[0][0] == ('B',)
     assert result == dict(expected=2, checked=2, corrections=2, failures={})
-

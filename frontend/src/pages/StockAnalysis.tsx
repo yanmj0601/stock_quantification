@@ -15,7 +15,14 @@ type Instrument = {
   is_manual: boolean;
   is_favorite: boolean;
   reason?: string;
+  member?: boolean;
   history_status?: string;
+  archive_first?: string | null;
+  archive_last?: string | null;
+  archive_state?: string | null;
+  archive_count?: number | null;
+  archive_reason?: string | null;
+  archive_missing?: number | null;
   change?: string;
   bar_count: number;
   first_session: string | null;
@@ -59,7 +66,8 @@ export function StockPoolTable({ rows, pending, disabled, onManual, onFavorite }
   return <div className="table-wrap">
     <table className="pool-table" aria-label="股票池">
       <thead><tr><th>股票代码</th><th>名称</th><th>市场</th><th>{dynamic ? '名单变化 / 待核原因' : '入池来源'}</th>
-        <th>日线条数</th><th>起始日期</th><th>最新日期</th><th>{dynamic ? '行情状态' : '操作'}</th></tr></thead>
+        <th>{dynamic ? '长桥日线' : '日线条数'}</th><th>起始日期</th><th>最新日期</th>
+        {dynamic && <th>Nasdaq 十年存档</th>}<th>{dynamic ? '行情状态' : '操作'}</th></tr></thead>
       <tbody>{rows.map(row => {
         const key = rowKey(row);
         const favorite = row.is_favorite ? '取消收藏' : '收藏';
@@ -84,6 +92,12 @@ export function StockPoolTable({ rows, pending, disabled, onManual, onFavorite }
           <td>{row.bar_count.toLocaleString()}</td>
           <td>{row.first_session || '—'}</td>
           <td>{row.latest_session || '—'}</td>
+          {dynamic && <td title={row.archive_reason || undefined}>
+            {row.archive_count ? <>{row.archive_first} 至 {row.archive_last}<br />
+              {row.archive_count.toLocaleString()} 根{row.archive_missing ? ` · 缺 ${row.archive_missing} 根` : ''}</>
+              : row.archive_state === 'review' ? `待核 · ${row.archive_reason}` : row.archive_state === 'retry' ? '待重试'
+                : row.reason || !row.member ? '—' : '待回补'}
+          </td>}
           <td><div className="action-row">
             {dynamic ? row.history_status : supported && <button type="button" className="small-button" aria-label={`${manual} ${row.symbol}`}
               disabled={disabled} onClick={() => onManual(row)}>

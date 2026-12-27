@@ -31,7 +31,7 @@
 - 研究使用可追溯的输入和当时可知的信息，标明样本区间、成分来源、行情缺口和局限。留出验证资料不用于调参。旧的 `var/lab/` 与 `var/research/` 记录保持原样。研究任务本身不授权真实下单、上线部署或更换已发布版本。
 - 已有美股窗口在 `var/research/windows/us-10y-available/inputs/`。核对数据可知日和生效日，未获完整时点成分时注明固定池偏差。不要用 ETF 持仓推填成分或结算。详见[数据仓库指南](docs/数据仓库指南.md)。
 
-重要实验可用 `tools/experiments.py` 建档、封存和发布，接续时按课题查询已发布实验。运行偏差可用 `tools/research_log.py feedback` 和 `tools/replay_strategy.py verify` 只读复盘。主动核实可公开范围，研究结论和附件对所有登录用户可见。实验工具不规定研究方法、评分或晋级条件。
+日线固定标的可用 `tools/replay_strategy.py freeze` 从仓库只读冻结。美股动态池中的证券按稳定编号绑定，禁止将当前资格倒填到历史。重要实验可用 `tools/experiments.py` 建档、封存和发布，接续时按课题查询已发布实验。运行偏差可用 `tools/research_log.py feedback` 和 `tools/replay_strategy.py verify` 只读复盘。主动核实可公开范围，研究结论和附件对所有登录用户可见。实验工具不规定研究方法、评分或晋级条件。
 
 <a id="development"></a>
 

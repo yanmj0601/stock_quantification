@@ -47,7 +47,7 @@ def test_documented_initialization_sql_matches_runtime_tables():
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 script = node.value
                 runtime.update(tables(script))
-    assert len(runtime) == 29
+    assert len(runtime) == 31
     assert {"strategies", "strategy_versions", "signal_scans", "signal_results",
             "backtest_runs", "timing_watch_items"}.isdisjoint(runtime)
     assert "universe_snapshots" in runtime

@@ -20,6 +20,25 @@ def has_recent_progress(updated_at: str) -> bool:
         return False
 
 
+def _archive_summary(conn: PostgresConnectionWrapper) -> dict | None:
+    """仅聚合最近一次复核名单的元数据，不扫描逐日日线。"""
+    row = conn.execute("""SELECT p.session, count(*) AS total,
+        count(*) FILTER (WHERE a.state='ready') AS complete,
+        count(*) FILTER (WHERE a.state='ready' AND a.start_on::date =
+            (a.target::date - INTERVAL '10 years')::date) AS decade,
+        count(*) FILTER (WHERE a.state='partial') AS partial,
+        count(*) FILTER (WHERE a.state='review') AS review,
+        count(*) FILTER (WHERE a.state='retry') AS retry,
+        count(*) FILTER (WHERE a.security_id IS NULL) AS pending,
+        coalesce(sum(a.bar_count),0) AS bars,max(a.checked_at) AS checked_at,
+        coalesce((SELECT enabled=1 FROM schedule_configs WHERE market='US'),false) AS enabled
+        FROM us_pool_snapshots p JOIN us_pool_entries e ON p.id=e.snapshot_id
+        LEFT JOIN us_archive_state a ON a.security_id=e.security_id AND a.symbol=e.symbol AND a.cik=e.cik
+        WHERE p.id=(SELECT id FROM us_pool_snapshots WHERE phase='final' ORDER BY session DESC LIMIT 1)
+            AND e.member AND e.reason='' GROUP BY p.session""").fetchone()
+    return dict(row) if row else None
+
+
 def _pool_summary(conn: PostgresConnectionWrapper) -> dict | None:
     latest = conn.execute('''SELECT * FROM us_pool_snapshots ORDER BY session DESC,phase DESC LIMIT 1''').fetchone()
     if not latest:
@@ -61,8 +80,9 @@ class DataOverviewService:
                 FROM bar_sync_jobs WHERE status IN ('queued','running') AND updated_at>=?
                 ORDER BY market, created_at DESC, id DESC''',
                 ((now - timedelta(hours=24)).isoformat(),)).fetchall()
+            archive = _archive_summary(conn) if result['markets'] else None
         active_by_market = {row['market']: dict(row) for row in active}
-        return {**result, 'markets': [
+        return {**result, 'archive': archive, 'markets': [
             {**row, 'active_job': active_by_market.get(row['market'])} for row in result['markets']
         ]}
 

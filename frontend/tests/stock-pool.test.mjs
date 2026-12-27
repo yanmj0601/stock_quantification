@@ -81,3 +81,17 @@ test('动态池单独请求并展示待核原因，不套用同代码的收藏�
   assert.match(html, /证券身份变化/);
   assert.doesNotMatch(html, /加入自选|收藏 B/);
 });
+
+test('十年历史与短期行情分栏，上市时间不足十年不能计入完整十年', async () => {
+  const { HistoryProgress } = await server.ssrLoadModule('/src/pages/DataHealth.tsx');
+  const archive = { enabled: true, total: 10, complete: 6, decade: 4, partial: 1, review: 1, retry: 1, pending: 1,
+    session: '2026-01-06', bars: 11000 };
+  const html = render(HistoryProgress, { archive });
+  assert.match(html, /完整十年<\/span><strong>4 只/);
+  assert.match(html, /较短区间已齐<\/span><strong>2 只/);
+  assert.match(html, /7 \/ 10/);
+  const table = render(StockPoolTable, { rows: [{ symbol: 'X', name: '股票', market: 'US', bar_count: 1000,
+    history_status: '已到齐', archive_count: 2513, archive_first: '2016-12-27', archive_last: '2026-12-24' }] });
+  assert.match(table, /Nasdaq 十年存档/);
+  assert.match(table, /2016-12-27 至 2026-12-24/);
+});

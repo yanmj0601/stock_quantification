@@ -11,6 +11,7 @@
 | [部署配置](../deploy/部署配置.yml) | 后端容器端口 8000，前端由 Nginx 提供，基线映射主机 8080。复用外部网络 `evoquant`。 |
 | `EVOQUANT_DB_USER`、`EVOQUANT_DB_PASSWORD` | NAS Compose 通过私密环境文件注入。项目账号与访问范围见[项目数据库配置](../../项目数据库配置.md)。 |
 | `EVOQUANT_ADMIN_PASSWORD` | 首次初始化 `admin` 时使用。已有管理员不会因环境变量更新而改密。本机也可用 `EVOQUANT_ADMIN_PASSWORD_FILE` 指定文件，默认 `.auth-admin-password`。 |
+| `EVOQUANT_SCHEDULER_OWNER` | 仅在 NAS 部署目录的私密环境配置为 `nas`，由研究工作台覆盖文件传给后端。其他环境默认 `disabled`。本机业务库配置不要包含此角色。 |
 | `EVOQUANT_DAILY_POOL` | [研究工作台覆盖](../deploy/研究工作台覆盖.yml) 在后端启用收盘维护。依赖已有长桥环境配置及各市场调度开关。本地开发工厂不启动。 |
 | `RELEASE_TAG` | 版本标签由发布环境提供，后加载的配置可能覆盖标签。 |
 | `VITE_API_BASE` | 生产构建默认同源，通过 [Nginx](../frontend/nginx.conf) 访问后端。仅在有独立目标时显式设置。 |
@@ -31,6 +32,10 @@ uv run tools/run_nas_tests.py
 - pytest 失败或存在跳过项均返回非零退出码。NAS 执行上限 10 分钟，结束时清理两个临时容器和上传包。若主机异常中断，按输出的运行标识核查 `evoquant-test-db-`、`evoquant-test-py-` 和 `/tmp/evoquant-test-` 同一批次残留，勿操作正在使用的其他批次或业务容器。
 
 ## 每日维护检查
+
+应用调度归属只由部署环境决定。即使本地通过命令行或 `evoquant.api:app` 启动，也不会因连接同一数据库而执行每日扫描、日线任务、历史归档或模拟账户轮询。开发工厂仍保持关闭。市场排程开关存于共享库，不要为阻止本机运行而关闭 NAS 的共享开关。
+
+在 NAS 确认数据中心显示“自动任务由 NAS 执行”。检查 `EVOQUANT_SCHEDULER_OWNER=nas`、`EVOQUANT_DAILY_POOL=1`、美股市场调度开启，以及最近完整复核记录。十年初始存档运行时，可关闭浏览器和本机。首轮或恢复后查看 `us_archive_state` 的最近核对时间、待重试数和失败原因。数据库锁阻止多个进程同时补同一队列。限流暂停后不反复重启容器。
 
 应用升级后登录数据中心，核对两个市场的最近收盘交易日、动态名单观察日与生效日、应核及已核数、失败原因和调度时间。查看数据库 `daily_checks` 中的阶段，确认 `running` 最终转为 `done` 或记录失败。长桥鉴权或第三方目录故障时保留原名单，检查各来源的连通性及授权，不直接清空快照。冷启动可能需要等待旧库近五年统计。
 
@@ -86,9 +91,9 @@ docker save -o "var/releases/$RELEASE_TAG.tar"   "evoquant-backend:$RELEASE_TAG"
 
 ## 发布模拟策略
 
-复用现有前后端、同源入口与 PostgreSQL。`evoquant.api:app` 默认运行模拟调度，后端环境变量 `EVOQUANT_PAPER_ENABLED=0` 可整体关闭，恢复后从检查点继续。每个账户的启停独立保存在数据库。本地 `create_app` 工厂默认关闭所有自动调度。
+复用现有前后端、同源入口与 PostgreSQL。`evoquant.api:app` 仅在 `EVOQUANT_SCHEDULER_OWNER=nas` 时默认运行模拟调度，后端环境变量 `EVOQUANT_PAPER_ENABLED=0` 可整体关闭，恢复后从检查点继续。每个账户的启停独立保存在数据库。本地 `create_app` 工厂默认关闭所有自动调度。
 
-1. 用户选定版本后，在 [strategies](../src/evoquant/strategies/) 内编写可信 Python 模块，参考 [pair.py](../src/evoquant/strategies/pair.py)。在 `__init__.py` 追加唯一的策略编号、版本、模块名、市场、固定标的、基准、本金、费用基点和回看交易日数。基准也需在个股行情库中。策略代码、参数或依赖行为变化使用新编号，禁止把原账户换成另一套策略。
+1. 用户选定版本后，在 [strategies](../src/evoquant/strategies/) 内编写可信 Python 模块，参考 [pair_v2.py](../src/evoquant/strategies/pair_v2.py)。在 `__init__.py` 追加唯一的策略编号、版本、模块名、市场、固定标的、基准、本金、费用基点和回看交易日数。基准和标的需要完整日线。可通过 `us_security_ids` 将部分美股固定绑定到动态池独立日线，未绑定部分继续读主档。发布前先[冻结日线并回放](实验管理与一致性验证.md#从仓库冻结日线)。策略代码、参数或依赖行为变化使用新编号，禁止把原账户换成另一套策略。
 2. `decide(context)` 接收当日 `session`、按标的从旧到新的日线 `history`、当日记账价格 `bars`、持股 `shares`、`cash`、`equity` 和交易单位 `lots`。返回列表，例如 `[{"symbol":"AAPL","quantity":10,"reason":"目标仓位调整"}]`。负数卖出，零变动省略。空列表保持仓位。每股最多一条，禁止读取未来数据、在线下单或写共享状态。
 3. 用隔离数据验证缺行情、手续费、涨跌停、重复触发、暂停、重启及异步失败，运行 `uv run tools/run_nas_tests.py`。策略子进程墙钟上限 30 秒，CPU 20 秒，Linux 虚拟内存 1 GiB。子进程与应用共用容器，只运行受审阅代码，不提供不可信代码沙箱。
 4. 按[构建与发布](#构建与发布)流程更新镜像。新策略默认暂停，先核对版本、初始成本假设与数据覆盖。由管理员启动后核对首日指令，再在下个交易日验证模拟成交。撤下前暂停账户，保留历史版本账本。回退时一起核对调度开关、配置和数据库快照。

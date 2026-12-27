@@ -11,7 +11,7 @@ from evoquant.providers.baostock import BaostockProvider
 from evoquant.providers.longbridge import LongbridgeProvider, _SourceUnavailable
 from evoquant.services.kline_completeness import latest_completed_session
 from evoquant.services.reconciliation import FullSeriesRequired, reconcile, refresh_cn_series
-from evoquant.services.scheduler import SchedulerService
+from evoquant.services.scheduler import SchedulerService, pool_maintenance_enabled
 from evoquant.services.us_history import maintain_history
 from evoquant.services.us_pool import scan
 from evoquant.storage import PostgreSQLStore, dumps, loads
@@ -118,6 +118,8 @@ def _run(store: PostgreSQLStore, market: Market, day: date, phase: str, now: dat
 
 
 def tick(store: PostgreSQLStore, market: Market, now: datetime | None = None) -> None:
+    if not pool_maintenance_enabled():
+        return
     now = now or utc_now()
     config = next(c for c in SchedulerService(store).list_configs() if c.market == market)
     if not config.enabled:

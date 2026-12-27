@@ -5,13 +5,12 @@ from math import isfinite
 
 from evoquant.services.kline_completeness import session_closes
 from evoquant.services.paper_execution import advance_day, check_jump, execution_version, fingerprint
+from evoquant.services.paper_inputs import SIGNAL_FIELDS
 from evoquant.services.paper_runtime import definition, run_strategy
 from evoquant.storage import PostgreSQLStore, dumps, loads
-from evoquant.strategies import CATALOG, Strategy
+from evoquant.strategies import ARCHIVED, CATALOG, Strategy
 
 
-SIGNAL_FIELDS = ('session', 'open', 'high', 'low', 'close', 'volume', 'amount',
-                 'suspended', 'limit_up', 'limit_down', 'source')
 BAR_FIELDS = set(SIGNAL_FIELDS) | {'split', 'dividend'}
 
 
@@ -59,6 +58,8 @@ def replay(spec: Strategy, rows: Iterable[dict],
     previous = None
     for index, row in enumerate(rows):
         session, bars, lots = row['session'], row['bars'], row['lots']
+        if row.get('us_security_ids', {}) != dict(spec.us_security_ids):
+            raise ValueError(f'{session} 冻结资料与策略绑定的证券编号不一致')
         signal = row.get('signal_bars', bars)
         if any(set(item) != set(history) for item in [bars, signal, lots]):
             raise ValueError(f'{session} 标的范围不符')
@@ -79,7 +80,7 @@ def replay(spec: Strategy, rows: Iterable[dict],
 
 
 def verify_account(store: PostgreSQLStore, key: str) -> dict:
-    spec = CATALOG.get(key)
+    spec = CATALOG.get(key) or ARCHIVED.get(key)
     if not spec:
         raise KeyError('策略代码不在当前版本')
     with store.connection() as conn:

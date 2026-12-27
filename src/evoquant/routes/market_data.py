@@ -33,7 +33,7 @@ def register_routes(app: FastAPI) -> None:
 
     @app.get("/api/data-health", response_model=DataHealthOverview)
     def data_health() -> dict[str, Any]:
-        return overview_service(_store(app)).overview()
+        return {**overview_service(_store(app)).overview(), 'scheduler_owner': app.state.scheduler_owner}
 
     @app.get("/api/data-sync/lifecycle", response_model=LifecycleReport)
     def security_lifecycle() -> dict[str, Any]:

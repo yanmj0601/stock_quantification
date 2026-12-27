@@ -16,7 +16,7 @@ from evoquant.services.paper_runtime import PaperRuntime
 from evoquant.storage import PostgreSQLStore
 from evoquant.strategies import CATALOG
 
-KEY = 'pair-v1'
+KEY = 'pair-v2'
 SPEC = CATALOG[KEY]
 
 

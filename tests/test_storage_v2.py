@@ -29,7 +29,7 @@ def test_v2_tables_are_initialized(source):
         ).fetchall()
 
     table_names = {row["name"] for row in rows}
-    assert len(table_names) == 29
+    assert len(table_names) == 31
     assert {
         "instruments",
         "market_bars",

@@ -78,6 +78,8 @@ def test_prices_have_identity_listing_floor_revision_and_rebase_guard():
 
 def test_daily_runs_once_per_phase_and_respects_pause(monkeypatch):
     import evoquant.services.daily_maintenance as daily
+    monkeypatch.setenv('EVOQUANT_SCHEDULER_OWNER', 'nas')
+    monkeypatch.setenv('EVOQUANT_DAILY_POOL', '1')
     from evoquant.domain import Market
     from evoquant.services.scheduler import SchedulerService
     store = PostgreSQLStore()
@@ -151,4 +153,3 @@ def test_history_isolates_long_break_and_preserves_old_basis_for_short_fetch():
         rows = conn.execute("SELECT close,raw_close FROM us_prices WHERE security_id='S1'").fetchall()
         assert len(rows) == 8 and all(tuple(r) == (5, 10) for r in rows)
         assert conn.execute("SELECT count(*) FROM bar_revisions").fetchone()[0] == 8
-

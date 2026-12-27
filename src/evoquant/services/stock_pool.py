@@ -74,6 +74,9 @@ class StockPoolService:
             ) SELECT e.symbol,e.name,'US' AS market,'' AS name_zh,e.reason,e.change,e.member,
                 '美股动态池' AS index_membership,false AS is_manual,false AS is_favorite,
                 b.bar_count,b.first_session,b.latest_session,
+                a.first_session AS archive_first,a.latest_session AS archive_last,
+                a.bar_count AS archive_count,a.state AS archive_state,a.reason AS archive_reason,
+                a.missing AS archive_missing,
                 CASE WHEN e.reason<>'' THEN '待核' WHEN e.change='exit' THEN '移出'
                      WHEN h.state='failed' AND h.session=? THEN '回补异常'
                      WHEN b.latest_session IS DISTINCT FROM ? THEN '待补齐'
@@ -81,6 +84,7 @@ class StockPoolService:
                      WHEN h.detail::jsonb->>'gaps' NOT IN ('0','') THEN '历史有缺口'
                      ELSE '已到齐' END AS history_status
                 FROM page_items e LEFT JOIN us_history_state h USING(security_id)
+                LEFT JOIN us_archive_state a ON a.security_id=e.security_id AND a.symbol=e.symbol AND a.cik=e.cik
                 LEFT JOIN LATERAL (SELECT count(*) AS bar_count,min(session) AS first_session,
                     max(session) AS latest_session FROM us_prices b WHERE b.security_id=e.security_id) b ON TRUE
                 ORDER BY e.symbol""",

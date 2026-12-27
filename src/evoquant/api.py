@@ -9,6 +9,7 @@ from evoquant.domain import Market
 from evoquant.services.auth import register_auth
 from evoquant.services.auto_sync import AutoBarSyncService
 from evoquant.services.daily_maintenance import tick
+from evoquant.services.scheduler import nas_owns_scheduler, pool_maintenance_enabled
 from evoquant.storage import PostgreSQLStore
 from evoquant.routes.dependencies import ProviderFactory, _store, _provider_factory, _default_provider_factory
 from evoquant.routes import market_data, tasks, research, paper
@@ -36,7 +37,9 @@ def create_app(
     app.state.provider_factory = provider_factory or (lambda market: _default_provider_factory(market, _store(app)))
     app.state.auto_scheduler_stop = threading.Event()
     app.state.paper_wake = threading.Event()
-    if enable_auto_scheduler:
+    # 共享数据库的角色仅由 NAS 部署环境授予，普通启动甚至显式启用旧开关也不接管调度。
+    app.state.scheduler_owner = 'nas' if enable_auto_scheduler and nas_owns_scheduler() else None
+    if app.state.scheduler_owner:
         _register_auto_scheduler(app)
     def close_store() -> None:
         if app.state.store is not None and hasattr(app.state.store, "close"):
@@ -75,8 +78,11 @@ def _register_auto_scheduler(app: FastAPI) -> None:
         if os.environ.get('EVOQUANT_PAPER_ENABLED', '1') == '1':
             threading.Thread(target=_paper_loop, args=(app, stop_event),
                              name='evoquant-paper', daemon=True).start()
+        if pool_maintenance_enabled():
+            threading.Thread(target=_history_loop, args=(app, stop_event),
+                             name='evoquant-history-US', daemon=True).start()
         for market in (Market.CN, Market.US):
-            if os.getenv('EVOQUANT_DAILY_POOL') == '1':
+            if pool_maintenance_enabled():
                 threading.Thread(
                     target=_maintenance_loop, args=(app, stop_event, market),
                     name=f"evoquant-check-{market.value}", daemon=True,
@@ -103,6 +109,18 @@ def _paper_loop(app: FastAPI, stop_event: threading.Event) -> None:
         except Exception:
             LOGGER.exception('模拟账户调度轮询失败')
         app.state.paper_wake.wait(60)
+
+
+def _history_loop(app: FastAPI, stop_event: threading.Event) -> None:
+    from evoquant.services.history_archive import archive_batch
+
+    delay = 10
+    while not stop_event.wait(delay):
+        try:
+            delay = archive_batch(_store(app), stop_event)
+        except Exception:
+            LOGGER.exception("十年历史回补失败 market=US provider=nasdaq")
+            delay = 300
 
 
 def _maintenance_loop(app: FastAPI, stop_event: threading.Event, market: Market) -> None:
